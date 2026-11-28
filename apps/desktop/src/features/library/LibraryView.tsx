@@ -12,18 +12,14 @@ import { CollectionModal } from "./CollectionModal";
 import { DropZoneOverlay } from "./DropZoneOverlay";
 import { LumaHomeView } from "./LumaHomeView";
 import { DuplicateReviewModal } from "./DuplicateReviewModal";
-import { GlobalAnnotationCenter, AnnotationItem } from "../annotations/GlobalAnnotationCenter";
-import { ReadingIntelligenceDashboard, DashboardData } from "../intelligence/ReadingIntelligenceDashboard";
-import { KnowledgeHome } from "../workspace/KnowledgeHome";
-import { NotesWorkspace } from "../workspace/NotesWorkspace";
-import { StudyFlashcards } from "../workspace/StudyFlashcards";
-import { ResearchProjectWorkspace } from "../workspace/ResearchProjectWorkspace";
-import { SyncDeviceCenter } from "../devices/SyncDeviceCenter";
-import { IntegrationsPluginsView } from "../plugins/IntegrationsPluginsView";
+import { WorkspaceSectionSwitch, WORKSPACE_SECTIONS } from "./WorkspaceSectionSwitch";
+import type { AnnotationItem } from "../annotations/GlobalAnnotationCenter";
 import { CommandPaletteModal } from "../palette/CommandPaletteModal";
 import { SettingsModal } from "../settings/SettingsModal";
 import { BookOpen, Loader2, AlertCircle } from "lucide-react";
 import { perfTelemetry } from "../../lib/perfTelemetry";
+
+const LIBRARY_PAGE_SIZE = 20;
 
 
 // ------------------------------------------------------------------
@@ -214,7 +210,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [authorMap, setAuthorMap] = useState<Record<string, string>>({});
   const [analytics, setAnalytics] = useState<ReadingAnalytics | null>(null);
 
   const setCurrentBook = useReaderStore((s) => s.setCurrentBook);
@@ -251,6 +246,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Data loading
   const [authors, setAuthors] = useState<Author[]>([]);
   const [globalAnnotations, setGlobalAnnotations] = useState<AnnotationItem[]>([]);
+
+  // Derived author map from books + authors (avoids refetching books when authors resolve)
+  const authorMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    const authorIdMap = new Map((authors || []).map((a) => [a.id, a.name]));
+    for (const b of books || []) {
+      if (b.author_ids && b.author_ids.length > 0) {
+        const names = b.author_ids.map((id) => authorIdMap.get(id)).filter(Boolean);
+        if (names.length > 0) {
+          map[b.id] = names.join(", ");
+        }
+      }
+    }
+    return map;
+  }, [books, authors]);
 
   const loadMetadata = useCallback(async () => {
     try {
@@ -293,31 +303,35 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         { sort_by: sortBy, ascending: true }
       );
 
-      const aMap: Record<string, string> = {};
-      const authorIdMap = new Map((authors || []).map((a) => [a.id, a.name]));
-      for (const b of fetchedBooks || []) {
-        if (b.author_ids && b.author_ids.length > 0) {
-          const names = b.author_ids.map((id) => authorIdMap.get(id)).filter(Boolean);
-          if (names.length > 0) {
-            aMap[b.id] = names.join(", ");
-          }
-        }
-      }
-
       setBooks(fetchedBooks || []);
-      setAuthorMap(aMap);
 
-      // Load real annotations from SQLite
-      try {
-        const rawAnns = await LumaApi.listAllAnnotations();
-        const bookMap = new Map((fetchedBooks || []).map((b) => [b.id, b]));
+      perfTelemetry.mark("LUMA_PERF_LIBRARY_VISIBLE", { count: fetchedBooks?.length || 0 });
+      if (searchQuery && searchQuery.trim().length > 0) {
+        perfTelemetry.mark("LUMA_PERF_SEARCH_RESULTS", { query: searchQuery, count: fetchedBooks?.length || 0 });
+      }
+    } catch (err) {
+      console.error("Failed to load books:", err);
+      setError(labels.errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentSection, selectedCollectionId, selectedTagId, formatFilter, statusFilter, sortBy, searchQuery, labels.errorMessage]);
+
+  // Load global annotations only when viewing the annotations center
+  useEffect(() => {
+    if (currentSection !== "annotations") return;
+    let cancelled = false;
+    LumaApi.listAllAnnotations()
+      .then((rawAnns) => {
+        if (cancelled) return;
+        const bookMap = new Map((books || []).map((b) => [b.id, b]));
         const mappedAnns: AnnotationItem[] = rawAnns.map((a) => {
           const bk = bookMap.get(a.book_id);
           return {
             id: a.id,
             book_id: a.book_id,
             book_title: bk?.title || "Unknown Document",
-            author: (bk && aMap[bk.id]) || "Unknown Author",
+            author: (bk && authorMap[bk.id]) || "Unknown Author",
             quote: a.quote || "",
             note: a.note || null,
             created_at: a.sync.created_at,
@@ -326,23 +340,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           };
         });
         setGlobalAnnotations(mappedAnns);
-      } catch (err) {
+      })
+      .catch((err) => {
         console.warn("Failed to load global annotations:", err);
-      }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSection, books, authorMap]);
 
-      perfTelemetry.mark("LUMA_PERF_LIBRARY_VISIBLE", { count: fetchedBooks?.length || 0 });
-      if (searchQuery && searchQuery.trim().length > 0) {
-        perfTelemetry.mark("LUMA_PERF_SEARCH_RESULTS", { query: searchQuery, count: fetchedBooks?.length || 0 });
-      }
-    } catch (err) {
-
-
-      console.error("Failed to load books:", err);
-      setError(labels.errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  }, [currentSection, selectedCollectionId, selectedTagId, formatFilter, statusFilter, sortBy, searchQuery, authors, labels.errorMessage]);
+  // Reset to page 1 when filters or section change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [currentSection, selectedCollectionId, selectedTagId, formatFilter, statusFilter, sortBy, searchQuery]);
 
   const loadData = useCallback(async () => {
     await Promise.all([loadBooks(), loadMetadata()]);
@@ -565,122 +575,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
 
     // Special section views
-    if (currentSection === "history") {
-      const completed = books
-        .filter((b) => b.reading_status === "completed")
-        .map((b) => ({
-          id: b.id,
-          title: b.title,
-          author: authorMap[b.id] || "Unknown Author",
-        }));
-
-      const reading = books
-        .filter((b) => b.reading_status === "reading")
-        .map((b) => ({
-          id: b.id,
-          title: b.title,
-          author: authorMap[b.id] || "Unknown Author",
-          focusTime: "Active Session",
-          progressPercent: 50,
-        }));
-
-      const queue = books
-        .filter((b) => b.reading_status === "unread")
-        .map((b) => ({
-          id: b.id,
-          title: b.title,
-          author: authorMap[b.id] || "Unknown Author",
-        }));
-
-      // Real heatmap matrix from database (4 weeks x 7 days)
-      const dailyStats = analytics?.daily_reading_minutes_last_28_days || [];
-      const weeks: number[][] = [];
-      for (let w = 0; w < 4; w++) {
-        const weekSlice = dailyStats.slice(w * 7, (w + 1) * 7).map((d) => d.intensity);
-        while (weekSlice.length < 7) weekSlice.push(0);
-        weeks.push(weekSlice);
-      }
-
-      // Real recent sessions from SQLite
-      const recentSessions = (analytics?.recent_sessions && analytics.recent_sessions.length > 0)
-        ? analytics.recent_sessions.map((s) => ({
-            id: s.book_id,
-            title: s.book_title,
-            author: s.book_author,
-            focusTime: `${Math.round(s.duration_seconds / 60)}m`,
-            progressPercent: Math.round(s.end_progress_pct * 100),
-          }))
-        : reading.length > 0
-        ? reading
-        : books.slice(0, 3).map((b) => ({
-            id: b.id,
-            title: b.title,
-            author: authorMap[b.id] || "Unknown Author",
-            focusTime: "0m",
-            progressPercent: 0,
-          }));
-
-      const weeklyHours = analytics ? Number((analytics.weekly_reading_seconds / 3600).toFixed(1)) : 0;
-      const completedCount = analytics?.books_completed_count ?? completed.length;
-
-      // Real time focus data from SQLite reading session history
-      const timeFocusData = (analytics?.time_focus_data && analytics.time_focus_data.length >= 6)
-        ? analytics.time_focus_data.slice(0, 6)
-        : [0, 0, 0, 0, 0, 0];
-
-      const dashboardData: DashboardData = {
-        heatmap: { weeks, daysLabels: ["M", "Tu", "W", "Th", "F", "Sa", "Su"] },
-        completedBooks: completed,
-        recentSessions,
-        weeklyFocus: {
-          hours: weeklyHours,
-          change: weeklyHours > 0 ? `+${weeklyHours} Hours` : "0 Hours",
-          message: `${books.length} publications indexed • ${completedCount} completed.`,
-        },
-        queue:
-          queue.length > 0
-            ? queue
-            : books.slice(0, 4).map((b) => ({
-                id: b.id,
-                title: b.title,
-                author: authorMap[b.id] || "Unknown Author",
-              })),
-        timeFocusData,
-      };
-
+    if (WORKSPACE_SECTIONS.has(currentSection)) {
       return (
-        <ReadingIntelligenceDashboard
-          data={dashboardData}
-          onOpenBook={(bookId) => {
-            const b = books.find((x) => x.id === bookId);
-            if (b) setCurrentBook(b);
-          }}
-          onNavigateTab={(tab) => setCurrentSection(tab as SidebarSection)}
-        />
-      );
-    }
-    if (currentSection === "atrium") {
-      return (
-        <KnowledgeHome
-          onNavigateToNotes={() => setCurrentSection("notes")}
-          onNavigateToFlashcards={() => setCurrentSection("flashcards")}
-          onNavigateToProjects={() => setCurrentSection("projects")}
-        />
-      );
-    }
-    if (currentSection === "notes") return <NotesWorkspace />;
-    if (currentSection === "flashcards") return <StudyFlashcards />;
-    if (currentSection === "projects") return <ResearchProjectWorkspace />;
-    if (currentSection === "devices") return <SyncDeviceCenter devices={[]} />;
-    if (currentSection === "plugins") return <IntegrationsPluginsView />;
-    if (currentSection === "annotations") {
-      return (
-        <GlobalAnnotationCenter
-          annotations={globalAnnotations}
-          onOpenBook={(bookId) => {
-            const b = books.find((x) => x.id === bookId);
-            if (b) setCurrentBook(b);
-          }}
+        <WorkspaceSectionSwitch
+          section={currentSection}
+          books={books}
+          authorMap={authorMap}
+          analytics={analytics}
+          globalAnnotations={globalAnnotations}
+          onOpenBook={(b) => setCurrentBook(b)}
+          onNavigateSection={setCurrentSection}
         />
       );
     }
@@ -696,34 +600,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <LumaHomeView
           books={books}
           authorMap={authorMap}
-          onSelectBook={(b) => {
-            console.log("[LUMA-OPEN] 1. BOOK_CLICK", {
-              timestamp: new Date().toISOString(),
-              bookId: b.id,
-              title: b.title,
-              source: "LumaHomeView.onSelectBook",
-            });
-            console.log("[LUMA-OPEN] 7. ROUTE_NAVIGATION_START", {
-              timestamp: new Date().toISOString(),
-              bookId: b.id,
-              targetRoute: "reader",
-            });
-            setCurrentBook(b);
-          }}
-          onOpenReader={(b) => {
-            console.log("[LUMA-OPEN] 1. BOOK_CLICK", {
-              timestamp: new Date().toISOString(),
-              bookId: b.id,
-              title: b.title,
-              source: "LumaHomeView.onOpenReader",
-            });
-            console.log("[LUMA-OPEN] 7. ROUTE_NAVIGATION_START", {
-              timestamp: new Date().toISOString(),
-              bookId: b.id,
-              targetRoute: "reader",
-            });
-            setCurrentBook(b);
-          }}
+          onSelectBook={(b) => setCurrentBook(b)}
+          onOpenReader={(b) => setCurrentBook(b)}
           onViewAll={() => setCurrentSection("all")}
         />
       );
@@ -763,20 +641,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 book={book}
                 authorName={author}
                 isSelected={isSelected}
-                onSelect={() => {
-                  console.log("[LUMA-OPEN] 1. BOOK_CLICK", {
-                    timestamp: new Date().toISOString(),
-                    bookId: book.id,
-                    title: book.title,
-                    source: "BookCard.onSelect",
-                  });
-                  console.log("[LUMA-OPEN] 7. ROUTE_NAVIGATION_START", {
-                    timestamp: new Date().toISOString(),
-                    bookId: book.id,
-                    targetRoute: "reader",
-                  });
-                  setCurrentBook(book);
-                }}
+                onSelect={() => setCurrentBook(book)}
                 onOpenDetails={() => handleOpenDetails(book.id)}
               />
             );
@@ -786,24 +651,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
 
     // List view
+    const totalPages = Math.max(1, Math.ceil(books.length / LIBRARY_PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const startIdx = (safePage - 1) * LIBRARY_PAGE_SIZE;
+    const paginatedBooks = books.slice(startIdx, startIdx + LIBRARY_PAGE_SIZE);
+
     return (
       <div className="space-y-4 pt-1">
         <BookTable
-          books={books}
+          books={paginatedBooks}
           authorMap={authorMap}
           selectedBookId={selectedBookDetails?.book.id}
           onSelectBook={(book) => {
-            console.log("[LUMA-OPEN] 1. BOOK_CLICK", {
-              timestamp: new Date().toISOString(),
-              bookId: book.id,
-              title: book.title,
-              source: "BookTable.onSelectBook",
-            });
-            console.log("[LUMA-OPEN] 7. ROUTE_NAVIGATION_START", {
-              timestamp: new Date().toISOString(),
-              bookId: book.id,
-              targetRoute: "reader",
-            });
             setCurrentBook(book);
           }}
           onOpenDetails={(book) => handleOpenDetails(book.id)}
@@ -811,14 +670,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div className="flex items-center justify-between pt-2">
           <span className="text-xs text-[#78716C] dark:text-[#B8AEA2]">
             {labels.showingItemsLabel(
-              1,
-              books.length,
+              books.length === 0 ? 0 : startIdx + 1,
+              Math.min(startIdx + paginatedBooks.length, books.length),
               books.length
             )}
           </span>
           <Pagination
-            currentPage={currentPage}
-            totalPages={Math.max(1, Math.ceil(books.length / 20))}
+            currentPage={safePage}
+            totalPages={totalPages}
             onPageChange={setCurrentPage}
           />
         </div>
@@ -831,6 +690,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     currentSection,
     books,
     authorMap,
+    analytics,
+    globalAnnotations,
     searchQuery,
     formatFilter,
     statusFilter,
@@ -877,7 +738,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       />
 
       {/* Main Content */}
-      {["atrium", "notes", "flashcards", "projects", "history", "annotations", "devices", "plugins"].includes(currentSection) ? (
+      {WORKSPACE_SECTIONS.has(currentSection) ? (
         <div className="flex-1 flex flex-col h-full overflow-hidden w-full">
           {renderContent}
         </div>
@@ -941,17 +802,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         onClose={() => setSelectedBookDetails(null)}
         onOpenReader={() => {
           if (selectedBookDetails) {
-            console.log("[LUMA-OPEN] 1. BOOK_CLICK", {
-              timestamp: new Date().toISOString(),
-              bookId: selectedBookDetails.book.id,
-              title: selectedBookDetails.book.title,
-              source: "BookDetailsDrawer.onOpenReader",
-            });
-            console.log("[LUMA-OPEN] 7. ROUTE_NAVIGATION_START", {
-              timestamp: new Date().toISOString(),
-              bookId: selectedBookDetails.book.id,
-              targetRoute: "reader",
-            });
             setCurrentBook(selectedBookDetails.book);
             setSelectedBookDetails(null);
           }

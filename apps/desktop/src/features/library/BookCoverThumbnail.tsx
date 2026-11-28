@@ -47,8 +47,41 @@ const DEFAULT_PALETTES: CoverPalette[] = [
   { bg: "from-[#4A2810] to-[#6E3B18]", border: "border-[#8F4E22]", text: "text-[#FDEBD0]", sub: "text-[#D29F68]", accent: "#F39C12" },
 ];
 
-// Cache for cover data URLs
-const coverCache = new Map<string, string>();
+// Bounded LRU-like FIFO cache for cover data URLs (caches null too to avoid repeat extraction)
+const MAX_COVER_CACHE_SIZE = 200;
+const coverCache = new Map<string, string | null>();
+const inFlightCoverRequests = new Map<string, Promise<string | null>>();
+
+function setCachedCover(bookId: string, dataUrl: string | null): void {
+  if (coverCache.size >= MAX_COVER_CACHE_SIZE && !coverCache.has(bookId)) {
+    const oldestKey = coverCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      coverCache.delete(oldestKey);
+    }
+  }
+  coverCache.set(bookId, dataUrl);
+}
+
+function fetchBookCoverOnce(bookId: string): Promise<string | null> {
+  if (coverCache.has(bookId)) {
+    return Promise.resolve(coverCache.get(bookId) ?? null);
+  }
+  const existing = inFlightCoverRequests.get(bookId);
+  if (existing) {
+    return existing;
+  }
+  const req = LumaApi.getBookCoverDataUrl(bookId)
+    .then((dataUrl) => {
+      const normalized = dataUrl ?? null;
+      setCachedCover(bookId, normalized);
+      return normalized;
+    })
+    .finally(() => {
+      inFlightCoverRequests.delete(bookId);
+    });
+  inFlightCoverRequests.set(bookId, req);
+  return req;
+}
 
 // ------------------------------------------------------------------
 // Utility Functions (exported for reuse)
@@ -218,9 +251,9 @@ export const BookCoverThumbnail: React.FC<BookCoverThumbnailProps> = ({
       return;
     }
 
-    // If cached, use it
+    // If cached (including cached null when no cover exists), use it
     if (coverCache.has(book.id)) {
-      setCoverUrl(coverCache.get(book.id)!);
+      setCoverUrl(coverCache.get(book.id) ?? null);
       setLoading(false);
       return;
     }
@@ -232,13 +265,9 @@ export const BookCoverThumbnail: React.FC<BookCoverThumbnailProps> = ({
 
     async function loadCover() {
       try {
-        const dataUrl = await LumaApi.getBookCoverDataUrl(book.id);
-        if (!isCancelled && dataUrl) {
-          coverCache.set(book.id, dataUrl);
+        const dataUrl = await fetchBookCoverOnce(book.id);
+        if (!isCancelled) {
           setCoverUrl(dataUrl);
-          setLoading(false);
-        } else {
-          // No data URL, but we keep loading false to show fallback
           setLoading(false);
         }
       } catch {

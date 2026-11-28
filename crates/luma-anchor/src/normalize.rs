@@ -36,14 +36,20 @@ impl Default for NormalizationConfig {
 
 /// Normalizes text according to the provided configuration.
 pub fn normalize_text_with_config(input: &str, config: &NormalizationConfig) -> String {
-    let mut normalized = String::with_capacity(input.len());
-    let mut last_was_space = true; // Start true to trim leading spaces
-
-    let chars: Box<dyn Iterator<Item = char>> = if config.unicode_normalize {
-        Box::new(input.nfkd())
+    if !config.unicode_normalize || input.is_ascii() {
+        normalize_iter(input.chars(), config, input.len())
     } else {
-        Box::new(input.chars())
-    };
+        normalize_iter(input.nfkd(), config, input.len())
+    }
+}
+
+fn normalize_iter(
+    chars: impl Iterator<Item = char>,
+    config: &NormalizationConfig,
+    capacity: usize,
+) -> String {
+    let mut normalized = String::with_capacity(capacity);
+    let mut last_was_space = true; // Start true to trim leading spaces
 
     for c in chars {
         let mapped = if config.normalize_punctuation {

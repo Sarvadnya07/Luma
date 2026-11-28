@@ -1,7 +1,8 @@
-import React, { useCallback, useRef, useEffect } from "react";
+import React, { useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, AlertTriangle, BookOpen, FileCheck2 } from "lucide-react";
 import { Book } from "@luma/shared-types";
+import { useModalFocusTrap } from "@luma/ui";
 
 // ------------------------------------------------------------------
 // Types
@@ -105,25 +106,15 @@ export const DuplicateReviewModal: React.FC<DuplicateReviewModalProps> = ({
 }) => {
   const labels = { ...DEFAULT_LABELS, ...customLabels };
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Auto-focus the close button when modal opens
-  useEffect(() => {
-    if (isOpen && closeButtonRef.current) {
-      setTimeout(() => closeButtonRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
-
-  // Handle Escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  useModalFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    initialFocusRef: closeButtonRef,
+    onClose,
+  });
 
   const handleUseExisting = useCallback(() => {
     onUseExisting?.();
@@ -160,7 +151,9 @@ export const DuplicateReviewModal: React.FC<DuplicateReviewModalProps> = ({
       aria-describedby="duplicate-review-desc"
     >
       <div
-        className={`bg-[#FAF7F2] border border-[#E5DFD3] rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 text-[#1C1917] ${className}`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`bg-[#FAF7F2] border border-[#E5DFD3] rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 text-[#1C1917] focus:outline-none ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

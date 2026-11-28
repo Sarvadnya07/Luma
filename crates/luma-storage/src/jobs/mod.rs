@@ -59,6 +59,12 @@ pub struct JobManagerConfig {
     pub progress_throttle_ms: u64,
 }
 
+impl JobStatus {
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
+    }
+}
+
 impl Default for JobManagerConfig {
     fn default() -> Self {
         Self {
@@ -339,9 +345,18 @@ impl JobManager {
         {
             let mut lock = self.active_jobs.write().await;
             if let Some(state) = lock.get_mut(job_id) {
+                if state.status.is_terminal() {
+                    return;
+                }
+                let monotonic_completed = completed.max(state.completed_units);
+                let clamped_completed = if state.total_units > 0 {
+                    monotonic_completed.min(state.total_units)
+                } else {
+                    monotonic_completed
+                };
                 state.status = JobStatus::Running;
                 state.stage = stage.to_string();
-                state.completed_units = completed;
+                state.completed_units = clamped_completed;
                 state.failed_units = failed;
                 state.message = message.map(|s| s.to_string());
                 job_type_str = state.job_type.to_string();
@@ -399,6 +414,9 @@ impl JobManager {
         {
             let mut lock = self.active_jobs.write().await;
             if let Some(state) = lock.get_mut(job_id) {
+                if state.status.is_terminal() {
+                    return;
+                }
                 state.status = JobStatus::Completed;
                 state.stage = STAGE_COMPLETED.to_string();
                 state.message = message.map(|s| s.to_string());
@@ -448,6 +466,9 @@ impl JobManager {
         {
             let mut lock = self.active_jobs.write().await;
             if let Some(state) = lock.get_mut(job_id) {
+                if state.status.is_terminal() {
+                    return;
+                }
                 state.status = JobStatus::Failed;
                 state.stage = STAGE_FAILED.to_string();
                 state.message = Some(error.to_string());
@@ -497,6 +518,9 @@ impl JobManager {
         {
             let mut lock = self.active_jobs.write().await;
             if let Some(state) = lock.get_mut(job_id) {
+                if state.status.is_terminal() {
+                    return false;
+                }
                 state.cancellation_token.cancel();
                 state.status = JobStatus::Cancelled;
                 state.stage = STAGE_CANCELLED.to_string();
@@ -532,6 +556,77 @@ impl JobManager {
         }
 
         found
+    }
+
+    /// Cancel all non-terminal active jobs cooperatively (async).
+    pub async fn cancel_all_active(&self) -> usize {
+        let mut to_cancel = Vec::new();
+        {
+            let mut lock = self.active_jobs.write().await;
+            for (id, state) in lock.iter_mut() {
+                if !state.status.is_terminal() {
+                    state.cancellation_token.cancel();
+                    state.status = JobStatus::Cancelled;
+                    state.stage = STAGE_CANCELLED.to_string();
+                    to_cancel.push((id.clone(), state.job_type.to_string()));
+                }
+            }
+        }
+
+        let now = chrono::Utc::now().to_rfc3339();
+        for (job_id, job_type_str) in &to_cancel {
+            let _ = self.repo.update_progress(
+                job_id,
+                JobProgressUpdate {
+                    status: PersistentJobStatus::Cancelled,
+                    completed_units: 0,
+                    failed_units: 0,
+                    message: Some(ERR_CANCELLED_BY_USER),
+                    error_details: None,
+                    ended_at: Some(&now),
+                },
+            );
+            self.event_bus.publish(DomainEvent::JobProgressUpdated {
+                job_id: job_id.clone(),
+                job_type: job_type_str.clone(),
+                status: JOB_STATUS_CANCELLED.to_string(),
+                completed: 0,
+                total: 0,
+                message: Some(ERR_CANCELLED_BY_USER.to_string()),
+            });
+        }
+
+        to_cancel.len()
+    }
+
+    /// Best-effort synchronous cancellation for application shutdown paths.
+    pub fn cancel_all_active_sync(&self) -> usize {
+        let mut to_cancel = Vec::new();
+        if let Ok(mut lock) = self.active_jobs.try_write() {
+            for (id, state) in lock.iter_mut() {
+                if !state.status.is_terminal() {
+                    state.cancellation_token.cancel();
+                    state.status = JobStatus::Cancelled;
+                    state.stage = STAGE_CANCELLED.to_string();
+                    to_cancel.push(id.clone());
+                }
+            }
+        }
+        let now = chrono::Utc::now().to_rfc3339();
+        for job_id in &to_cancel {
+            let _ = self.repo.update_progress(
+                job_id,
+                JobProgressUpdate {
+                    status: PersistentJobStatus::Cancelled,
+                    completed_units: 0,
+                    failed_units: 0,
+                    message: Some(ERR_CANCELLED_BY_USER),
+                    error_details: None,
+                    ended_at: Some(&now),
+                },
+            );
+        }
+        to_cancel.len()
     }
 
     /// Query active job progress or fall back to repository.

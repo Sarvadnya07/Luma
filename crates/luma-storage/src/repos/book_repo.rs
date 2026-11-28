@@ -342,7 +342,7 @@ impl BookRepository {
 
             let rusqlite_params: Vec<&dyn rusqlite::ToSql> = params_vec.iter().map(|b| b.as_ref()).collect();
 
-            let mut stmt = conn.prepare(&query)?;
+            let mut stmt = conn.prepare_cached(&query)?;
             let rows = stmt.query_map(rusqlite_params.as_slice(), Self::row_to_book)?;
 
             let mut books = Vec::new();
@@ -358,7 +358,7 @@ impl BookRepository {
                     "SELECT book_id, author_id FROM book_authors WHERE book_id IN ({}) ORDER BY position ASC",
                     id_placeholders
                 );
-                let mut auth_stmt = conn.prepare(&auth_sql)?;
+                let mut auth_stmt = conn.prepare_cached(&auth_sql)?;
                 let auth_params: Vec<String> = books.iter().map(|b| b.id.to_string()).collect();
                 let rusqlite_auth_params: Vec<&dyn rusqlite::ToSql> =
                     auth_params.iter().map(|s| s as &dyn rusqlite::ToSql).collect();

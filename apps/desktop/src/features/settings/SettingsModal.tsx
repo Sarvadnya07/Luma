@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   Sliders,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Download,
 } from "lucide-react";
+import { useModalFocusTrap } from "@luma/ui";
 import { LumaApi } from "../../lib/tauri";
 import { DiagnosticsReport, MaintenanceResult, BackupRecord } from "@luma/shared-types";
 
@@ -40,13 +41,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Maintenance State
   const [maintenanceLog, setMaintenanceLog] = useState<MaintenanceResult[]>([]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    initialFocusRef: closeButtonRef,
+    onClose,
+  });
+
   useEffect(() => {
-    if (isOpen) {
-      if (activeTab === "diagnostics") {
-        void loadDiagnostics();
-      } else if (activeTab === "backup") {
-        void loadBackups();
-      }
+    if (!isOpen) {
+      setStatusMessage(null);
+      return;
+    }
+    if (activeTab === "diagnostics") {
+      void loadDiagnostics();
+    } else if (activeTab === "backup") {
+      void loadBackups();
     }
   }, [isOpen, activeTab]);
 
@@ -114,25 +127,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl rounded-2xl bg-[#FAF7F2] dark:bg-[#1E1C1A] border border-[#DDD5C7] dark:border-[#38332E] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] text-[#1C1917] dark:text-[#F5F1EA]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        tabIndex={-1}
+        className="w-full max-w-2xl rounded-2xl bg-[#FAF7F2] dark:bg-[#1E1C1A] border border-[#DDD5C7] dark:border-[#38332E] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] text-[#1C1917] dark:text-[#F5F1EA] focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5DFD3] dark:border-[#332E2A]">
           <div className="flex items-center gap-2.5">
-            <Sliders className="w-5 h-5 text-[#8C8275]" />
-            <h2 className="font-serif text-lg font-bold">Luma System & Preferences</h2>
+            <Sliders className="w-5 h-5 text-[#8C8275]" aria-hidden="true" />
+            <h2 id="settings-modal-title" className="font-serif text-lg font-bold">
+              Luma System & Preferences
+            </h2>
           </div>
           <button
+            ref={closeButtonRef}
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-[#78716C] hover:text-[#18181B] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-[#2D2824] transition-colors"
+            aria-label="Close settings"
+            className="p-1.5 rounded-lg text-[#78716C] hover:text-[#18181B] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-[#2D2824] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-[#E5DFD3] dark:border-[#332E2A] px-6 bg-[#F3EFE6] dark:bg-[#181614] text-xs font-medium text-[#78716C] dark:text-[#A89F91]">
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="flex border-b border-[#E5DFD3] dark:border-[#332E2A] px-6 bg-[#F3EFE6] dark:bg-[#181614] text-xs font-medium text-[#78716C] dark:text-[#A89F91]"
+        >
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "general"}
             onClick={() => setActiveTab("general")}
             className={`py-3 px-4 border-b-2 transition-all flex items-center gap-2 ${
               activeTab === "general"
@@ -140,10 +177,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 : "border-transparent hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
+            <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
             General
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "maintenance"}
             onClick={() => setActiveTab("maintenance")}
             className={`py-3 px-4 border-b-2 transition-all flex items-center gap-2 ${
               activeTab === "maintenance"
@@ -151,10 +191,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 : "border-transparent hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
-            <HardDrive className="w-3.5 h-3.5" />
+            <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
             Maintenance
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "diagnostics"}
             onClick={() => setActiveTab("diagnostics")}
             className={`py-3 px-4 border-b-2 transition-all flex items-center gap-2 ${
               activeTab === "diagnostics"
@@ -162,10 +205,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 : "border-transparent hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
-            <Activity className="w-3.5 h-3.5" />
+            <Activity className="w-3.5 h-3.5" aria-hidden="true" />
             Diagnostics
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "backup"}
             onClick={() => setActiveTab("backup")}
             className={`py-3 px-4 border-b-2 transition-all flex items-center gap-2 ${
               activeTab === "backup"
@@ -173,16 +219,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 : "border-transparent hover:text-[#1C1917] dark:hover:text-white"
             }`}
           >
-            <Database className="w-3.5 h-3.5" />
+            <Database className="w-3.5 h-3.5" aria-hidden="true" />
             Backups
           </button>
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div role="tabpanel" className="flex-1 overflow-y-auto p-6 space-y-6">
           {statusMessage && (
-            <div className="p-3 rounded-lg bg-[#EAE4DA] dark:bg-[#2A2622] text-xs font-medium border border-[#DDD5C7] dark:border-[#403B35] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-3 rounded-lg bg-[#EAE4DA] dark:bg-[#2A2622] text-xs font-medium border border-[#DDD5C7] dark:border-[#403B35] flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" aria-hidden="true" />
               <span>{statusMessage}</span>
             </div>
           )}

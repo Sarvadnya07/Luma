@@ -1,25 +1,37 @@
 use std::fs;
 use std::path::Path;
 
-fn repository_reach_throughs_in_collection_command() -> Vec<String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../apps/desktop/src-tauri/src/commands/collection.rs");
-    let source = fs::read_to_string(path).expect("collection command source should be readable");
+fn repository_reach_throughs_in_commands() -> Vec<String> {
+    let commands_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/src/commands");
+    let entries = fs::read_dir(&commands_dir).expect("commands directory should be readable");
 
-    source
-        .lines()
-        .filter(|line| line.contains("Repository::new(ctx.db.clone())"))
-        .map(str::to_owned)
-        .collect()
+    let mut violations = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let filename = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("unknown");
+        let source = fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!("command source {} should be readable: {e}", path.display())
+        });
+        for (idx, line) in source.lines().enumerate() {
+            if line.contains("Repository::new(") {
+                violations.push(format!("{filename}:{}: {}", idx + 1, line.trim()));
+            }
+        }
+    }
+    violations
 }
 
 #[test]
 fn tauri_commands_do_not_construct_storage_repositories_directly() {
-    let violations = repository_reach_throughs_in_collection_command();
+    let violations = repository_reach_throughs_in_commands();
 
-    // Other command families are intentionally tracked as an incremental
-    // migration item in ADR-0024; this fitness function protects the boundary
-    // that has already been migrated.
     assert!(
         violations.is_empty(),
         "Tauri commands must call application services instead of reaching into storage:\n{}",

@@ -27,6 +27,93 @@ impl SearchService {
         }
     }
 
+    pub fn build_safe_fts5_query(query: &str) -> Result<String> {
+        let bounded: String = query.chars().take(Self::MAX_QUERY_LENGTH).collect();
+        let trimmed = bounded.trim();
+        if trimmed.is_empty() {
+            return Ok(String::new());
+        }
+
+        let mut tokens: Vec<String> = Vec::new();
+        let mut chars = trimmed.chars().peekable();
+        let mut expect_operand = false;
+
+        while let Some(&ch) = chars.peek() {
+            if ch.is_whitespace() {
+                chars.next();
+                continue;
+            }
+
+            if ch == '"' {
+                chars.next();
+                let mut phrase = String::new();
+                let mut closed = false;
+                for c in chars.by_ref() {
+                    if c == '"' {
+                        closed = true;
+                        break;
+                    }
+                    phrase.push(c);
+                }
+                if !closed {
+                    return Err(LumaError::ValidationError(
+                        "Invalid search query syntax: unbalanced quotation mark".to_string(),
+                    ));
+                }
+                let cleaned_phrase = phrase.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !cleaned_phrase.is_empty() {
+                    tokens.push(format!("\"{}\"", cleaned_phrase));
+                    expect_operand = false;
+                }
+            } else {
+                let mut word = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_whitespace() || c == '"' {
+                        break;
+                    }
+                    word.push(c);
+                    chars.next();
+                }
+
+                if matches!(word.as_str(), "AND" | "OR") {
+                    if tokens.is_empty() || expect_operand {
+                        return Err(LumaError::ValidationError(format!(
+                            "Invalid search query syntax: unexpected boolean operator '{word}'"
+                        )));
+                    }
+                    tokens.push(word);
+                    expect_operand = true;
+                } else if word == "NOT" {
+                    if tokens.is_empty() || expect_operand {
+                        return Err(LumaError::ValidationError(
+                            "Invalid search query syntax: 'NOT' requires preceding and following terms"
+                                .to_string(),
+                        ));
+                    }
+                    tokens.push(word);
+                    expect_operand = true;
+                } else {
+                    let sanitized_word: String = word
+                        .chars()
+                        .filter(|c| !matches!(c, '*' | '^' | ':' | '(' | ')'))
+                        .collect();
+                    if !sanitized_word.is_empty() {
+                        tokens.push(format!("\"{}\"*", sanitized_word));
+                        expect_operand = false;
+                    }
+                }
+            }
+        }
+
+        if expect_operand {
+            return Err(LumaError::ValidationError(
+                "Invalid search query syntax: trailing boolean operator".to_string(),
+            ));
+        }
+
+        Ok(tokens.join(" "))
+    }
+
     pub async fn search_library(
         &self,
         query: &str,
@@ -34,27 +121,14 @@ impl SearchService {
         max_results: usize,
     ) -> Result<SearchResult> {
         let start = Instant::now();
-        let bounded_query = if query.len() > Self::MAX_QUERY_LENGTH {
-            &query[..Self::MAX_QUERY_LENGTH]
-        } else {
-            query
-        };
-
-        let clean_query = bounded_query
-            .trim()
-            .replace('"', "\"\"")
-            .replace(['*', '^', ':', '(', ')'], " ");
-
-        let sanitized = clean_query.split_whitespace().collect::<Vec<_>>().join(" ");
-        if sanitized.is_empty() {
+        let fts_query = Self::build_safe_fts5_query(query)?;
+        if fts_query.is_empty() {
             return Ok(SearchResult {
                 hits: Vec::new(),
                 total_count: 0,
                 query_duration_ms: 0.0,
             });
         }
-
-        let fts_query = format!("\"{}\"*", sanitized);
         let max = if max_results == 0 {
             50
         } else {
@@ -65,7 +139,7 @@ impl SearchService {
 
         let hits = self
             .db
-            .with_conn(move |conn| {
+            .with_read_conn(move |conn| {
                 let mut hits_vec = Vec::new();
                 if let Some(ref bid) = book_filter {
                     let sql = r#"

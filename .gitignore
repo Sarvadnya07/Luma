@@ -7,6 +7,7 @@
 # ------------------------------------------------------------------------------
 target/
 **/target/
+target-bridge-validation/
 **/*.rs.bk
 *.bk
 Cargo.lock
@@ -148,6 +149,7 @@ $RECYCLE.BIN/
 # ------------------------------------------------------------------------------
 # AI & Agent Working Directories
 # ------------------------------------------------------------------------------
+.freebuff/
 .gemini/
 .system_generated/
 .claude/
@@ -160,3 +162,4 @@ $RECYCLE.BIN/
 *.bak
 *.orig
 *.rej
+/NUL

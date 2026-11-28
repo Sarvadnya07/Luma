@@ -35,12 +35,24 @@ export const TypographySettingsDrawer: React.FC = () => {
   };
 
   return (
-    <div className="fixed right-6 top-14 z-50 w-72 bg-[#FAF7F2] dark:bg-[#18181B] border border-[#18181B]/20 dark:border-white/20 rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.18)] p-5 space-y-4 animate-in slide-in-from-right duration-150 text-[#1C1917] dark:text-[#F5F1EA]">
+    <div
+      role="region"
+      aria-label="Reader appearance settings"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          toggleTypography();
+        }
+      }}
+      className="fixed right-6 top-14 z-50 w-72 bg-[#FAF7F2] dark:bg-[#18181B] border border-[#18181B]/20 dark:border-white/20 rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.18)] p-5 space-y-4 animate-in slide-in-from-right duration-150 text-[#1C1917] dark:text-[#F5F1EA]"
+    >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[#18181B]/15 dark:border-white/15 pb-2.5">
         <h3 className="text-[10px] font-bold uppercase tracking-widest text-[#78716C] dark:text-[#A1A1AA]">APPEARANCE</h3>
         <button
+          type="button"
           onClick={toggleTypography}
+          aria-label="Close appearance settings"
           className="text-xs text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] font-medium"
         >
           close

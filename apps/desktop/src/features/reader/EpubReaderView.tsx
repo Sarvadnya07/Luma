@@ -1,9 +1,14 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { BookOpen } from "lucide-react";
 import { useReaderStore } from "../../state/readerContext";
 import { DocumentRange } from "@luma/shared-types";
 import { TextSelectionToolbar } from "./TextSelectionToolbar";
-import { applyHighlightsAndSearch, serializeRangeToDocumentRange } from "./highlightEngine";
+import {
+  applyHighlightsAndSearch,
+  buildCharMapping,
+  serializeRangeToDocumentRange,
+} from "./highlightEngine";
+import { sanitizeHtml } from "../../lib/sanitizeHtml";
 
 export const EpubReaderView: React.FC = () => {
   const currentChapter = useReaderStore((s) => s.currentChapter);
@@ -19,6 +24,7 @@ export const EpubReaderView: React.FC = () => {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const highlightRingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [selectionPos, setSelectionPos] = useState<{ top: number; left: number } | null>(null);
   const [selectedText, setSelectedText] = useState<string>("");
@@ -29,32 +35,11 @@ export const EpubReaderView: React.FC = () => {
 
   const totalSpines = documentData?.total_pages_or_spines || 1;
 
-  useEffect(() => {
-    console.log("[LUMA-OPEN] 10. FORMAT_READER_MOUNT", {
-      timestamp: new Date().toISOString(),
-      format: documentData?.file?.format ?? "epub",
-      totalSpines,
-    });
-  }, [documentData?.file?.format, totalSpines]);
-
-  useEffect(() => {
-    if (currentChapter) {
-      console.log("[LUMA-OPEN] 11. FIRST_CONTENT_READY", {
-        timestamp: new Date().toISOString(),
-        format: documentData?.file?.format ?? "epub",
-        spineIndex: currentSpineIndex,
-        chapterTitle: currentChapter.title,
-      });
-    }
-  }, [currentChapter, currentSpineIndex, documentData?.file?.format]);
-
   const scrollToLocator = useCallback((loc: string) => {
     if (!containerRef.current || !loc) return;
 
-    let targetEl: Element | null = null;
-
     // 1. Direct attribute selectors (annotation id, heading id, data-node-id)
-    targetEl =
+    let targetEl: Element | null =
       containerRef.current.querySelector(`[data-annotation-id="${loc}"]`) ||
       containerRef.current.querySelector(`#${loc}`) ||
       containerRef.current.querySelector(`[data-node-id="${loc}"]`);
@@ -91,6 +76,16 @@ export const EpubReaderView: React.FC = () => {
             }
           }
           targetEl = closest;
+        } else if (contentRef.current) {
+          // Independent of rendered search marks: resolve character offset directly in DOM
+          const mapping = buildCharMapping(contentRef.current);
+          if (mapping.rawToNode.length > 0) {
+            const clamped = Math.max(0, Math.min(mapping.rawToNode.length - 1, targetOffset));
+            const entry = mapping.rawToNode[clamped];
+            if (entry) {
+              targetEl = entry.node.parentElement;
+            }
+          }
         }
       }
     }
@@ -103,10 +98,24 @@ export const EpubReaderView: React.FC = () => {
     if (targetEl) {
       targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
       targetEl.classList.add("ring-2", "ring-amber-500", "animate-pulse");
-      setTimeout(() => {
-        targetEl?.classList.remove("ring-2", "ring-amber-500", "animate-pulse");
+      if (highlightRingTimerRef.current) {
+        clearTimeout(highlightRingTimerRef.current);
+      }
+      const elToClear = targetEl;
+      highlightRingTimerRef.current = setTimeout(() => {
+        elToClear.classList.remove("ring-2", "ring-amber-500", "animate-pulse");
+        highlightRingTimerRef.current = null;
       }, 2000);
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightRingTimerRef.current) {
+        clearTimeout(highlightRingTimerRef.current);
+        highlightRingTimerRef.current = null;
+      }
+    };
   }, []);
 
   // Re-apply DOM highlights whenever content, annotations, spine index, or search query changes
@@ -135,8 +144,13 @@ export const EpubReaderView: React.FC = () => {
     return () => window.removeEventListener("luma-reader-scroll-to", handleScrollTo);
   }, [scrollToLocator]);
 
-  // Text selection listener with multi-node DOM context extraction
+  // Text selection listener with multi-node DOM context extraction (supports pointer + keyboard selection)
   const handleMouseUp = useCallback(() => {
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && activeEl.closest('[data-selection-toolbar="true"]')) {
+      return;
+    }
+
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
       setSelectionPos(null);
@@ -200,6 +214,21 @@ export const EpubReaderView: React.FC = () => {
     });
   }, [currentChapter, currentSpineIndex]);
 
+  useEffect(() => {
+    let timer: number | undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        handleMouseUp();
+      }, 120);
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("selectionchange", onSelectionChange);
+    };
+  }, [handleMouseUp]);
+
   const handleContentClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     const link = target.closest("a");
@@ -259,10 +288,16 @@ export const EpubReaderView: React.FC = () => {
 
   const selectedFont = fontFamilies[settings.fontFamily] || fontFamilies.serif;
 
+  const sanitizedChapterHtml = useMemo(
+    () => (currentChapter?.html_content ? sanitizeHtml(currentChapter.html_content) : ""),
+    [currentChapter?.html_content]
+  );
+
   return (
     <div
       className={`relative w-full h-full flex flex-col items-center overflow-hidden select-text ${currentTheme.bg} ${currentTheme.text}`}
       onMouseUp={handleMouseUp}
+      onKeyUp={handleMouseUp}
       onClick={handleContentClick}
     >
       {/* Floating Selection Toolbar */}
@@ -321,8 +356,10 @@ export const EpubReaderView: React.FC = () => {
           {currentChapter ? (
             <div
               ref={contentRef}
-              className="prose-reader text-justify"
-              dangerouslySetInnerHTML={{ __html: currentChapter.html_content }}
+              tabIndex={0}
+              aria-label="Document reading content"
+              className="prose-reader text-justify focus:outline-none"
+              dangerouslySetInnerHTML={{ __html: sanitizedChapterHtml }}
             />
           ) : (
             <div className="flex flex-col items-center justify-center py-20 text-[#78716C]">

@@ -10,7 +10,6 @@ use serde::Deserialize;
 use luma_core::error::BackendError;
 use luma_core::ids::BookId;
 use luma_core::models::book::ReadingStatus;
-use luma_storage::repos::{BookFileRepository, BookRepository, CoverRepository};
 use luma_storage::services::UpdateBookMetadataRequest;
 
 use crate::context::LumaAppContext;
@@ -183,13 +182,12 @@ pub async fn get_book_cover_data_url(
     let parsed_id = parse_book_id(&book_id)?;
     debug!(?parsed_id, "Fetching book cover");
 
-    let book_repo = BookRepository::new(ctx.db.clone());
-    let book = match book_repo.get_by_id(&parsed_id) {
+    let book = match ctx.book_service.get_by_id(&parsed_id) {
         Ok(Some(b)) => b,
         Ok(None) => return Ok(None),
         Err(e) => {
             error!(error = %e, "Failed to fetch book from database");
-            return Err(BackendError::storage(e.to_string()));
+            return Err(BackendError::from(e));
         }
     };
 
@@ -216,10 +214,9 @@ pub async fn get_book_cover_data_url(
 
     // 2. Fallback: on-demand extraction from book file
     debug!("No stored cover found; attempting extraction from file");
-    let file_repo = BookFileRepository::new(ctx.db.clone());
-    let files = file_repo.list_by_book_id(&parsed_id).map_err(|e| {
+    let files = ctx.book_service.list_files(&parsed_id).map_err(|e| {
         error!(error = %e, "Failed to list book files");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })?;
 
     if let Some(first_file) = files.first() {
@@ -251,20 +248,15 @@ pub async fn get_book_cover_data_url(
                         BackendError::storage(e.to_string())
                     })?;
 
-                // Update cover repository and book record
-                let cover_repo = CoverRepository::new(ctx.db.clone());
-                cover_repo.insert(&saved_cover).map_err(|e| {
-                    error!(error = %e, "Failed to insert cover record");
-                    BackendError::storage(e.to_string())
-                })?;
-
-                let mut updated_book = book.clone();
-                updated_book.cover_image_id = Some(saved_cover.id);
-                updated_book.cover_image_path = Some(saved_cover.relative_path);
-                book_repo.update(&updated_book).map_err(|e| {
-                    error!(error = %e, "Failed to update book with cover");
-                    BackendError::storage(e.to_string())
-                })?;
+                // Update cover repository and book record via BookService
+                let saved_cover_rel = saved_cover.relative_path.clone();
+                ctx.book_service
+                    .attach_cover(&book, &saved_cover)
+                    .map_err(|e| {
+                        error!(error = %e, "Failed to attach extracted cover");
+                        BackendError::from(e)
+                    })?;
+                let _ = saved_cover_rel;
 
                 let b64 = BASE64_STANDARD.encode(&cover.data);
                 return Ok(Some(format!("data:{};base64,{}", cover.mime_type, b64)));

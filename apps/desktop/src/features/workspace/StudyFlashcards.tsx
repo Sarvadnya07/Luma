@@ -50,6 +50,7 @@ export const StudyFlashcards: React.FC = () => {
 
   const currentCard = cards.length > 0 ? cards[currentCardIndex % cards.length] : null;
   const isSessionComplete = reviewedCount >= cards.length && cards.length > 0;
+  const [persistError, setPersistError] = useState<string | null>(null);
 
   const handleNext = useCallback((grade?: string) => {
     setIsFlipped(false);
@@ -58,6 +59,7 @@ export const StudyFlashcards: React.FC = () => {
 
     if (currentCard) {
       const rating = grade === "again" ? 1 : grade === "hard" ? 2 : grade === "good" ? 3 : 4;
+      setPersistError(null);
       LumaApi.recordStudyReview({
         id: `rev_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         flashcard_id: currentCard.id,
@@ -66,7 +68,10 @@ export const StudyFlashcards: React.FC = () => {
         interval_after: rating >= 3 ? 3 : 1,
         ease_factor: 2.5,
         reviewed_at: new Date().toISOString(),
-      }).catch((e) => console.error("Failed to record review:", e));
+      }).catch((e) => {
+        console.error("Failed to record review:", e);
+        setPersistError("Failed to save study review to database.");
+      });
     }
   }, [cards.length, currentCard]);
 
@@ -86,6 +91,8 @@ export const StudyFlashcards: React.FC = () => {
       answer: newAnswer.trim(),
       citation: newCitation.trim() || "User Created Note",
     };
+    const prevCards = cards;
+    setPersistError(null);
     setCards([...cards, card]);
     setNewQuestion("");
     setNewAnswer("");
@@ -108,7 +115,11 @@ export const StudyFlashcards: React.FC = () => {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       is_deleted: false,
-    }).catch((e) => console.error("Failed to save flashcard to SQLite:", e));
+    }).catch((e) => {
+      console.error("Failed to save flashcard to SQLite:", e);
+      setCards(prevCards);
+      setPersistError("Failed to save flashcard to database. Changes were reverted.");
+    });
   };
 
   // Keyboard shortcut: Space to flip, 1-4 for grading
@@ -129,6 +140,14 @@ export const StudyFlashcards: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#FAF7F2] text-[#1C1917] overflow-hidden select-none">
+      {persistError && (
+        <div role="alert" className="mx-8 mt-3 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs flex items-center justify-between">
+          <span>{persistError}</span>
+          <button type="button" onClick={() => setPersistError(null)} className="underline ml-4">
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Top Header */}
       <div className="h-14 border-b border-[#E5DFD3] px-8 flex items-center justify-between z-10 flex-shrink-0 bg-[#FAF7F2]">
         <div className="space-y-0.5">

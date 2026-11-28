@@ -134,20 +134,41 @@ impl DiagnosticsService {
             });
         }
 
-        // 3. Search subsystem check
+        // 3. Search subsystem check (including consistency with active books)
         let search_check = self.db.with_conn(|conn| {
-            let count: i64 = conn.query_row("SELECT COUNT(*) FROM books_fts", [], |r| r.get(0))?;
-            Ok(count)
+            let fts_count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM books_fts", [], |r| r.get(0))?;
+            let active_books: i64 =
+                conn.query_row("SELECT COUNT(*) FROM books WHERE is_deleted = 0", [], |r| {
+                    r.get(0)
+                })?;
+            Ok((fts_count, active_books))
         });
 
         match search_check {
-            Ok(fts_count) => {
+            Ok((fts_count, active_books)) => {
+                let consistent = fts_count == active_books;
+                if !consistent {
+                    is_degraded = true;
+                }
                 subsystems.push(SubsystemHealth {
                     name: "Search".to_string(),
-                    status: HealthStatus::Healthy,
-                    details: Some(format!("FTS5 active with {} indexed records", fts_count)),
+                    status: if consistent {
+                        HealthStatus::Healthy
+                    } else {
+                        HealthStatus::Degraded
+                    },
+                    details: Some(if consistent {
+                        format!("FTS5 active with {} indexed records", fts_count)
+                    } else {
+                        format!(
+                            "FTS5 index count ({}) differs from active books ({})",
+                            fts_count, active_books
+                        )
+                    }),
                 });
                 metrics.insert("indexed_records".to_string(), serde_json::json!(fts_count));
+                metrics.insert("active_books".to_string(), serde_json::json!(active_books));
             }
             Err(e) => {
                 is_degraded = true;
@@ -155,6 +176,45 @@ impl DiagnosticsService {
                     name: "Search".to_string(),
                     status: HealthStatus::Degraded,
                     details: Some(format!("FTS5 search error: {}", e)),
+                });
+            }
+        }
+
+        // 3b. Pending / failed filesystem operations check
+        let pending_fs_repo = crate::repos::PendingFsOpRepository::new(self.db.clone());
+        match pending_fs_repo.count_by_status() {
+            Ok((pending_ops, failed_ops)) => {
+                metrics.insert(
+                    "pending_fs_ops_pending".to_string(),
+                    serde_json::json!(pending_ops),
+                );
+                metrics.insert(
+                    "pending_fs_ops_failed".to_string(),
+                    serde_json::json!(failed_ops),
+                );
+                let healthy = pending_ops == 0 && failed_ops == 0;
+                if !healthy {
+                    is_degraded = true;
+                }
+                subsystems.push(SubsystemHealth {
+                    name: "FilesystemRecovery".to_string(),
+                    status: if healthy {
+                        HealthStatus::Healthy
+                    } else {
+                        HealthStatus::Degraded
+                    },
+                    details: Some(format!(
+                        "{} pending, {} failed filesystem operations",
+                        pending_ops, failed_ops
+                    )),
+                });
+            }
+            Err(e) => {
+                is_degraded = true;
+                subsystems.push(SubsystemHealth {
+                    name: "FilesystemRecovery".to_string(),
+                    status: HealthStatus::Degraded,
+                    details: Some(format!("Failed to inspect pending_fs_operations: {}", e)),
                 });
             }
         }
@@ -184,10 +244,29 @@ impl DiagnosticsService {
 
         // 5. Jobs subsystem check
         let recent_jobs = self.job_manager.list_recent_jobs(10);
+        let failed_jobs = recent_jobs
+            .iter()
+            .filter(|j| j.status == crate::jobs::JobStatus::Failed)
+            .count();
+        metrics.insert(
+            "recent_failed_jobs".to_string(),
+            serde_json::json!(failed_jobs),
+        );
+        if failed_jobs > 0 {
+            is_degraded = true;
+        }
         subsystems.push(SubsystemHealth {
             name: "Jobs".to_string(),
-            status: HealthStatus::Healthy,
-            details: Some(format!("{} recent jobs tracked", recent_jobs.len())),
+            status: if failed_jobs > 0 {
+                HealthStatus::Degraded
+            } else {
+                HealthStatus::Healthy
+            },
+            details: Some(format!(
+                "{} recent jobs tracked ({} failed)",
+                recent_jobs.len(),
+                failed_jobs
+            )),
         });
 
         let overall_status = if is_failed {

@@ -55,6 +55,7 @@ export interface ReaderStoreState {
   loadPdfPage: (pageNumber: number) => Promise<void>;
   jumpToLocator: (locator: string) => Promise<void>;
   clearPendingScrollLocator: () => void;
+  loadSettings: () => Promise<void>;
   updateSettings: (settings: Partial<ReaderSettings>) => void;
   setSidebarTab: (tab: ReaderSidebarTab) => void;
   createHighlight: (
@@ -174,6 +175,44 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
   }
 
   let progressDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let openSessionSeq = 0;
+  let chapterLoadSeq = 0;
+  let pdfLoadSeq = 0;
+  let settingsLoaded = false;
+
+  const READER_SETTINGS_KEY = "reader_settings";
+  const VALID_THEMES = new Set(["light", "sepia", "paper", "dark", "eink"]);
+  const VALID_FONTS = new Set(["serif", "sans", "mono"]);
+
+  function normalizeReaderSettings(raw: Partial<ReaderSettings> | null | undefined): ReaderSettings {
+    const fontSize =
+      typeof raw?.fontSize === "number" && Number.isFinite(raw.fontSize)
+        ? Math.max(12, Math.min(32, Math.round(raw.fontSize)))
+        : DEFAULT_READER_SETTINGS.fontSize;
+    const lineHeight =
+      typeof raw?.lineHeight === "number" && Number.isFinite(raw.lineHeight)
+        ? Math.max(1.1, Math.min(2.5, raw.lineHeight))
+        : DEFAULT_READER_SETTINGS.lineHeight;
+    const fontFamily =
+      raw?.fontFamily && VALID_FONTS.has(raw.fontFamily)
+        ? raw.fontFamily
+        : DEFAULT_READER_SETTINGS.fontFamily;
+    const theme =
+      raw?.theme && VALID_THEMES.has(raw.theme) ? raw.theme : DEFAULT_READER_SETTINGS.theme;
+    const marginHorizontal =
+      typeof raw?.marginHorizontal === "number" && Number.isFinite(raw.marginHorizontal)
+        ? Math.max(8, Math.min(128, raw.marginHorizontal))
+        : DEFAULT_READER_SETTINGS.marginHorizontal;
+    return {
+      ...DEFAULT_READER_SETTINGS,
+      ...raw,
+      fontSize,
+      lineHeight,
+      fontFamily,
+      theme,
+      marginHorizontal,
+    };
+  }
 
   function debouncedSaveProgress(progress: ReadingProgress) {
     if (progressDebounceTimer) {
@@ -225,32 +264,34 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
     },
 
     openBook: async (book: Book, fileId?: string) => {
-      console.log("[LUMA-OPEN] 2. OPEN_BOOK_START", {
-        timestamp: new Date().toISOString(),
-        bookId: book.id,
-        format: book.primary_file_id ? "resolving" : "unknown",
-        title: book.title,
+      const openSeq = ++openSessionSeq;
+      ++chapterLoadSeq;
+      ++pdfLoadSeq;
+      set({
+        loading: true,
+        currentBook: book,
+        activeTab: "reader",
+        documentData: null,
+        currentChapter: null,
+        currentSpineIndex: 0,
+        currentPdfPage: 1,
+        leftPdfPageData: null,
+        rightPdfPageData: null,
+        readingProgress: null,
+        annotations: [],
+        bookmarks: [],
+        searchQuery: "",
+        searchResults: [],
+        pendingScrollLocator: null,
+        statusMessage: null,
       });
-      set({ loading: true, currentBook: book, activeTab: "reader" });
       perf.mark("LUMA_PERF_READER_OPEN", { bookId: book.id, title: book.title });
       try {
-        console.log("[LUMA-OPEN] 3. OPEN_READER_DOCUMENT_REQUEST", {
-          timestamp: new Date().toISOString(),
-          bookId: book.id,
-          fileId: fileId || book.primary_file_id || null,
-        });
+        if (!settingsLoaded) {
+          await get().loadSettings();
+        }
         const docData = await api.openReaderDocument(book.id, fileId);
-
-        console.log("[LUMA-OPEN] 4. OPEN_READER_DOCUMENT_SUCCESS", {
-          timestamp: new Date().toISOString(),
-          bookId: book.id,
-          format: docData?.file?.format,
-          fileId: docData?.file?.id,
-          totalPagesOrSpines: docData?.total_pages_or_spines,
-          hasInitialProgress: !!docData?.initial_progress,
-          initialPage: docData?.initial_progress?.current_page_number ?? null,
-          initialLocator: docData?.initial_progress?.current_locator ?? null,
-        });
+        if (openSeq !== openSessionSeq) return;
 
         const annotations = docData.annotations || [];
         const bookmarks = docData.bookmarks || [];
@@ -262,6 +303,7 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
         } catch (e) {
           logger.warn("[readerStore] Failed to start reading session:", e);
         }
+        if (openSeq !== openSessionSeq) return;
 
         set({
           documentData: docData,
@@ -270,14 +312,6 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
           readingProgress: docData.initial_progress || null,
           activeSessionId: session?.id || null,
           sessionStartTime: Date.now(),
-        });
-
-        console.log("[LUMA-OPEN] 6. READER_STATE_UPDATED", {
-          timestamp: new Date().toISOString(),
-          bookId: book.id,
-          format: docData.file.format,
-          totalPagesOrSpines: docData.total_pages_or_spines,
-          activeTab: "reader",
         });
 
         // Restore initial position
@@ -330,20 +364,21 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
           set({ readingProgress: progress });
         }
       } catch (err) {
-        console.error("[LUMA-OPEN] 5. OPEN_READER_DOCUMENT_FAILURE", {
-          timestamp: new Date().toISOString(),
-          bookId: book.id,
-          error: String(err),
-        });
+        if (openSeq !== openSessionSeq) return;
         logger.error("Failed to open book:", err);
         const msg = `${mergedLabels.openFailedMessage}${err}`;
         set({ statusMessage: msg });
       } finally {
-        set({ loading: false });
+        if (openSeq === openSessionSeq) {
+          set({ loading: false });
+        }
       }
     },
 
     closeReader: () => {
+      ++openSessionSeq;
+      ++chapterLoadSeq;
+      ++pdfLoadSeq;
       const { activeSessionId, sessionStartTime, readingProgress } = get();
       if (progressDebounceTimer) {
         clearTimeout(progressDebounceTimer);
@@ -367,25 +402,40 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
         currentBook: null,
         documentData: null,
         currentChapter: null,
+        currentSpineIndex: 0,
+        currentPdfPage: 1,
+        leftPdfPageData: null,
+        rightPdfPageData: null,
+        readingProgress: null,
+        annotations: [],
+        bookmarks: [],
+        searchQuery: "",
+        searchResults: [],
+        pendingScrollLocator: null,
         activeTab: "library",
         sidebarTab: null,
         isTypographyOpen: false,
         activeSessionId: null,
         sessionStartTime: null,
+        loading: false,
       });
     },
 
     loadChapter: async (spineIndex: number) => {
       const { currentBook, documentData } = get();
       if (!currentBook) return;
+      const targetBookId = currentBook.id;
+      const seq = ++chapterLoadSeq;
       try {
-        const chapter = await api.getReaderChapter(currentBook.id, spineIndex);
+        const chapter = await api.getReaderChapter(targetBookId, spineIndex);
+        if (seq !== chapterLoadSeq || get().currentBook?.id !== targetBookId) return;
+
         const total = documentData?.total_pages_or_spines || 1;
         const pct = (spineIndex + 1) / total;
         const locator = `epubcfi(/6/${(spineIndex + 1) * 2}!/4/1:0)`;
 
         const progress: ReadingProgress = {
-          book_id: currentBook.id,
+          book_id: targetBookId,
           progress_percentage: pct,
           current_locator: locator,
           current_chapter_title: chapter.title || mergedLabels.defaultChapterTitle,
@@ -404,6 +454,7 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
         perf.mark("LUMA_PERF_EPUB_CONTENT_READY", { spineIndex, title: chapter.title });
         debouncedSaveProgress(progress);
       } catch (err) {
+        if (seq !== chapterLoadSeq || get().currentBook?.id !== targetBookId) return;
         logger.error("Failed to load chapter:", err);
       }
     },
@@ -411,6 +462,8 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
     loadPdfPage: async (pageNumber: number) => {
       const { currentBook, documentData } = get();
       if (!currentBook) return;
+      const targetBookId = currentBook.id;
+      const seq = ++pdfLoadSeq;
       try {
         const total = documentData?.total_pages_or_spines || 1;
         const validPage = Math.max(1, Math.min(total, pageNumber));
@@ -418,15 +471,16 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
         const rightPage = leftPage + 1;
 
         const [leftData, rightData] = await Promise.all([
-          api.getReaderPdfPage(currentBook.id, leftPage).catch(() => null),
-          rightPage <= total ? api.getReaderPdfPage(currentBook.id, rightPage).catch(() => null) : Promise.resolve(null),
+          api.getReaderPdfPage(targetBookId, leftPage).catch(() => null),
+          rightPage <= total ? api.getReaderPdfPage(targetBookId, rightPage).catch(() => null) : Promise.resolve(null),
         ]);
+        if (seq !== pdfLoadSeq || get().currentBook?.id !== targetBookId) return;
 
         const pct = validPage / total;
         const locator = `page=${validPage}`;
 
         const progress: ReadingProgress = {
-          book_id: currentBook.id,
+          book_id: targetBookId,
           progress_percentage: pct,
           current_locator: locator,
           current_chapter_title: `${mergedLabels.pagePrefix}${validPage}`,
@@ -445,6 +499,7 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
 
         debouncedSaveProgress(progress);
       } catch (err) {
+        if (seq !== pdfLoadSeq || get().currentBook?.id !== targetBookId) return;
         logger.error("Failed to load PDF page:", err);
       }
     },
@@ -533,11 +588,31 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
       }
     },
 
+    loadSettings: async () => {
+      try {
+        const saved = await api.getSetting<Partial<ReaderSettings>>(READER_SETTINGS_KEY);
+        settingsLoaded = true;
+        if (saved && typeof saved === "object") {
+          const normalized = normalizeReaderSettings(saved);
+          const isDark = normalized.theme === "dark";
+          if (typeof document !== "undefined") {
+            document.documentElement.classList.toggle("dark", isDark);
+            document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          }
+          set({ settings: normalized });
+        }
+      } catch (err) {
+        logger.warn("[readerStore] Failed to load persisted reader settings:", err);
+      }
+    },
+
     updateSettings: (newSettings) => {
+      let persistedSettings: ReaderSettings | null = null;
       set((state) => {
-        const nextSettings = { ...state.settings, ...newSettings };
+        const nextSettings = normalizeReaderSettings({ ...state.settings, ...newSettings });
+        persistedSettings = nextSettings;
         if (newSettings.theme) {
-          const isDark = newSettings.theme === "dark";
+          const isDark = nextSettings.theme === "dark";
           if (typeof document !== "undefined") {
             document.documentElement.classList.toggle("dark", isDark);
             document.documentElement.style.colorScheme = isDark ? "dark" : "light";
@@ -548,6 +623,12 @@ export function createReaderStore(config: ReaderStoreConfig = {}) {
         }
         return { settings: nextSettings };
       });
+      if (persistedSettings) {
+        api.setSetting(READER_SETTINGS_KEY, persistedSettings).catch((err) => {
+          logger.warn("[readerStore] Failed to persist reader settings:", err);
+          set({ statusMessage: "Failed to save reader settings." });
+        });
+      }
     },
 
     setSidebarTab: (tab) => {

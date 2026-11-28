@@ -4,7 +4,12 @@ import { TextLayer } from "pdfjs-dist";
 import { Loader2, BookOpen, FileText } from "lucide-react";
 import { Annotation } from "@luma/shared-types";
 import { perfTelemetry } from "../../lib/perfTelemetry";
-import { findBestMatch, normalizeString } from "./highlightEngine";
+import { normalizeString } from "./highlightEngine";
+import {
+  buildPdfTextLayerMap,
+  NormalizedPdfRect,
+  resolvePdfAnnotationRawRange,
+} from "./pdfHighlight";
 
 interface PdfPageCanvasProps {
   pdfDoc: PDFDocumentProxy | null;
@@ -54,6 +59,7 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     scale: 1.0,
   });
   const [isScannedOnly, setIsScannedOnly] = useState<boolean>(false);
+  const [textLayerFailed, setTextLayerFailed] = useState<boolean>(false);
   const [isVisible, setIsVisible] = useState<boolean>(!isThumbnail);
   const [highlightRects, setHighlightRects] = useState<HighlightRect[]>([]);
 
@@ -87,63 +93,8 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       return;
     }
 
-    // Build contiguous text string and span offsets without space pollution
-    let rawText = "";
-    const spanMap: Array<{ span: HTMLSpanElement; rawStart: number; rawEnd: number }> = [];
-
-    for (const span of spans) {
-      const str = span.textContent || "";
-      if (!str) continue;
-
-      if (rawText.length > 0 && spanMap.length > 0) {
-        const prev = spanMap[spanMap.length - 1]!;
-        const prevText = prev.span.textContent || "";
-        const endsWithSpace = /\s$/.test(prevText);
-        const startsWithSpace = /^\s/.test(str);
-
-        if (!endsWithSpace && !startsWithSpace) {
-          const lineDiff = Math.abs(span.offsetTop - prev.span.offsetTop);
-          const horizGap = span.offsetLeft - (prev.span.offsetLeft + prev.span.offsetWidth);
-          if (lineDiff > 4 || horizGap > 2) {
-            rawText += " ";
-          }
-        }
-      }
-
-      const rawStart = rawText.length;
-      rawText += str;
-      const rawEnd = rawStart + str.length;
-      spanMap.push({ span, rawStart, rawEnd });
-    }
-
-    if (!rawText.length) {
-      setHighlightRects([]);
-      return;
-    }
-
-    // Normalized text with bidirectional character offsets
-    let normalizedText = "";
-    const normToRawStart: number[] = [];
-    const normToRawEnd: number[] = [];
-    let i = 0;
-    while (i < rawText.length) {
-      const ch = rawText[i]!;
-      if (/\s/.test(ch)) {
-        const spaceStart = i;
-        while (i < rawText.length && /\s/.test(rawText[i]!)) {
-          i++;
-        }
-        normalizedText += " ";
-        normToRawStart.push(spaceStart);
-        normToRawEnd.push(i);
-      } else {
-        normalizedText += ch;
-        normToRawStart.push(i);
-        normToRawEnd.push(i + 1);
-        i++;
-      }
-    }
-
+    const map = buildPdfTextLayerMap(layer);
+    const { rawText, spanMap, normalizedText, normToRawStart, normToRawEnd } = map;
     const normLower = normalizedText.toLowerCase();
     const rects: HighlightRect[] = [];
     const layerRect = layer.getBoundingClientRect();
@@ -203,7 +154,7 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     };
 
     // 1. In-document search highlights (amber)
-    if (searchQuery && searchQuery.trim().length > 1) {
+    if (rawText.length > 0 && searchQuery && searchQuery.trim().length > 1) {
       const qNorm = normalizeString(searchQuery).toLowerCase();
       let searchPos = 0;
       let hitCount = 0;
@@ -223,35 +174,42 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       }
     }
 
-    // 2. User persistent annotations
+    // 2. User persistent annotations (canonical offset first, then context disambiguation, then normalized rects)
     for (const ann of pageAnnotations) {
-      if (!ann.quote || !ann.quote.trim()) continue;
-      const normQuote = normalizeString(ann.quote);
-      if (!normQuote) continue;
-
-      let prefix: string | null = null;
-      let suffix: string | null = null;
-      try {
-        const p = JSON.parse(ann.anchor_payload_json);
-        prefix = p.prefix || null;
-        suffix = p.suffix || null;
-      } catch {
-        // fallback
+      const resolved = resolvePdfAnnotationRawRange(map, ann);
+      if (resolved) {
+        addRectsForRange(
+          resolved.rawStart,
+          resolved.rawEnd,
+          ann.color_hex || "#fef08a",
+          ann.id,
+          false
+        );
+        continue;
       }
 
-      const match = findBestMatch(normalizedText, normQuote, prefix, suffix);
-      if (match) {
-        const rawStart = normToRawStart[match.start];
-        const rawEnd = normToRawEnd[match.end - 1];
-
-        if (rawStart !== undefined && rawEnd !== undefined && rawEnd > rawStart) {
-          addRectsForRange(rawStart, rawEnd, ann.color_hex || "#fef08a", ann.id, false);
+      try {
+        const p = JSON.parse(ann.anchor_payload_json);
+        if (Array.isArray(p.normalized_rects) && pageDimensions.width > 0 && pageDimensions.height > 0) {
+          for (const nr of p.normalized_rects as NormalizedPdfRect[]) {
+            rects.push({
+              left: Math.round(nr.left * pageDimensions.width),
+              top: Math.round(nr.top * pageDimensions.height),
+              width: Math.round(nr.width * pageDimensions.width),
+              height: Math.round(nr.height * pageDimensions.height),
+              color: ann.color_hex || "#fef08a",
+              id: ann.id,
+              isSearch: false,
+            });
+          }
         }
+      } catch {
+        // ignore invalid payload
       }
     }
 
     setHighlightRects(rects);
-  }, [pageAnnotations, searchQuery, renderState]);
+  }, [pageAnnotations, searchQuery, renderState, pageDimensions.width, pageDimensions.height]);
 
   useEffect(() => {
     computeOverlays();
@@ -294,14 +252,9 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 
       try {
         setRenderState("loading");
+        setTextLayerFailed(false);
         const page = await pdfDoc.getPage(pageNum);
         if (isCancelled) return;
-
-        // Retrieve text content to check for scanned document
-        const textContent = await page.getTextContent();
-        const hasText = textContent.items.length > 0 || hasTextLayer === true;
-        setIsScannedOnly(!hasText);
-        onPageLoaded?.(hasText);
 
         const unscaledViewport = page.getViewport({ scale: 1.0 });
         const dpr = window.devicePixelRatio || 1;
@@ -315,7 +268,7 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         const effectiveZoom = isThumbnail ? 1.0 : zoom / 100;
         const finalScale = baseScale * effectiveZoom;
 
-        // Viewport at logical display scale
+        // Viewport at logical display scale (preserves intrinsic page rotation)
         const viewport = page.getViewport({ scale: finalScale });
         const logicalWidth = Math.floor(viewport.width);
         const logicalHeight = Math.floor(viewport.height);
@@ -350,47 +303,58 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         await renderTask.promise;
         if (isCancelled) return;
 
-        // Render Official PDF.js TextLayer if not thumbnail and text is present
-        if (!isThumbnail && hasText && textLayerRef.current) {
-          const textLayerDiv = textLayerRef.current;
-          textLayerDiv.innerHTML = "";
-          textLayerDiv.style.width = `${logicalWidth}px`;
-          textLayerDiv.style.height = `${logicalHeight}px`;
-          textLayerDiv.style.setProperty("--scale-factor", `${viewport.scale}`);
-
-          textLayerTask = new TextLayer({
-            textContentSource: textContent,
-            container: textLayerDiv,
-            viewport: viewport,
-          });
-
-          await textLayerTask.render();
+        // Canvas visual rendering succeeded: mark page rendered independently of text layer
+        setRenderState("rendered");
+        if (!isThumbnail) {
+          perfTelemetry.mark("LUMA_PERF_PDF_CANVAS_READY", { pageNum });
         }
 
-        if (!isCancelled) {
-          setRenderState("rendered");
-          if (!isThumbnail) {
-            console.log("[LUMA-OPEN] 11. FIRST_CONTENT_READY", {
-              timestamp: new Date().toISOString(),
-              format: "pdf",
-              pageNum,
-              hasText,
-              width: logicalWidth,
-              height: logicalHeight,
-            });
-            perfTelemetry.mark("LUMA_PERF_PDF_CANVAS_READY", { pageNum });
+        // Extract and render Official PDF.js TextLayer in an isolated try/catch
+        if (!isThumbnail && textLayerRef.current) {
+          try {
+            const textContent = await page.getTextContent();
+            if (isCancelled) return;
+
+            const hasText = textContent.items.length > 0 || hasTextLayer === true;
+            setIsScannedOnly(!hasText);
+            onPageLoaded?.(hasText);
+
+            if (hasText) {
+              const textLayerDiv = textLayerRef.current;
+              textLayerDiv.innerHTML = "";
+              textLayerDiv.style.width = `${logicalWidth}px`;
+              textLayerDiv.style.height = `${logicalHeight}px`;
+              textLayerDiv.style.setProperty("--scale-factor", `${viewport.scale}`);
+              textLayerDiv.style.setProperty("--total-scale-factor", `${viewport.scale}`);
+
+              textLayerTask = new TextLayer({
+                textContentSource: textContent,
+                container: textLayerDiv,
+                viewport: viewport,
+              });
+
+              await textLayerTask.render();
+            }
+          } catch (textErr: unknown) {
+            if (
+              textErr &&
+              typeof textErr === "object" &&
+              "name" in textErr &&
+              (textErr.name === "AbortException" || textErr.name === "RenderingCancelledException")
+            ) {
+              return;
+            }
+            console.warn(`[PdfPageCanvas] Page ${pageNum} text-layer error (canvas preserved):`, textErr);
+            if (!isCancelled) {
+              setTextLayerFailed(true);
+              onPageLoaded?.(false);
+            }
           }
         }
       } catch (err: unknown) {
         if (err && typeof err === "object" && "name" in err && err.name === "RenderingCancelledException") {
           return;
         }
-        console.error("[LUMA-OPEN] 12. READER_RENDER_ERROR", {
-          timestamp: new Date().toISOString(),
-          format: "pdf",
-          pageNum,
-          error: String(err),
-        });
         console.warn(`[PdfPageCanvas] Page ${pageNum} render error:`, err);
         if (!isCancelled) {
           setRenderState("error");
@@ -526,11 +490,11 @@ export const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         </div>
       )}
 
-      {/* Scanned/Image Document Status Badge */}
-      {renderState === "rendered" && isScannedOnly && (
+      {/* Scanned/Image Document or Text-Layer Unavailable Status Badge */}
+      {renderState === "rendered" && (isScannedOnly || textLayerFailed) && (
         <div className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-[#FAF7F2]/90 dark:bg-[#27272A]/90 border border-[#E5DFD3] dark:border-[#3F3F46] text-[9px] font-mono text-[#78716C] dark:text-[#A1A1AA] flex items-center gap-1 opacity-70 hover:opacity-100 select-none shadow-xs pointer-events-auto">
           <FileText className="w-2.5 h-2.5 text-[#8C8275] dark:text-[#A1A1AA]" />
-          <span>Scanned Page (No Text Layer)</span>
+          <span>{textLayerFailed ? "Text Layer Unavailable" : "Scanned Page (No Text Layer)"}</span>
         </div>
       )}
     </div>

@@ -56,68 +56,73 @@ export const BookCard: React.FC<BookCardProps> = ({
 
   return (
     <div
-      onClick={onSelect}
-      className={`group relative flex flex-col cursor-pointer transition-all duration-200 ${
+      className={`group relative flex flex-col transition-all duration-200 ${
         isSelected ? "ring-2 ring-[#18181B] ring-offset-2 ring-offset-[#FAF7F2] rounded-lg" : ""
       }`}
     >
-      {/* Book Cover Frame with realistic book depth and crisp border */}
-      <div className="relative aspect-[3/4.2] w-full rounded-md bg-[#EAE4DA] overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.12),0_1px_4px_rgba(0,0,0,0.08)] group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.16),0_3px_8px_rgba(0,0,0,0.1)] group-hover:-translate-y-0.5 transition-all duration-200 border border-[#18181B]/15 dark:border-white/20">
-        {book.cover_image_path ? (
-          <div className="relative w-full h-full">
-            <img
-              src={book.cover_image_path}
-              alt={displayTitle}
-              className="w-full h-full object-cover"
-              loading="lazy"
-            />
-            <div className="absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/25 to-transparent pointer-events-none" />
-          </div>
-        ) : (
-          <div className={`w-full h-full bg-gradient-to-br ${palette.bg} ${palette.border} border p-3 flex flex-col justify-between text-center relative overflow-hidden shadow-inner`}>
-            <div className="absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/40 to-transparent pointer-events-none" />
-            <span className={`text-[8px] uppercase tracking-widest ${palette.sub} font-mono block truncate pt-0.5`}>
-              {authorName !== "Unknown Author" ? authorName : "Luma Classic"}
-            </span>
-            <div className="my-auto px-0.5">
-              <BookOpen className="w-3.5 h-3.5 mx-auto mb-1 opacity-60 text-white" />
-              <span className={`font-serif text-[11px] font-semibold leading-tight ${palette.text} line-clamp-3`}>
-                {displayTitle}
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-label={`Open ${displayTitle} by ${authorName}`}
+        className="flex flex-col text-left w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
+      >
+        {/* Book Cover Frame with realistic book depth and crisp border */}
+        <div className="relative aspect-[3/4.2] w-full rounded-md bg-[#EAE4DA] overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.12),0_1px_4px_rgba(0,0,0,0.08)] group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.16),0_3px_8px_rgba(0,0,0,0.1)] group-hover:-translate-y-0.5 transition-all duration-200 border border-[#18181B]/15 dark:border-white/20">
+          {book.cover_image_path ? (
+            <div className="relative w-full h-full">
+              <img
+                src={book.cover_image_path}
+                alt={displayTitle}
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+              <div className="absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/25 to-transparent pointer-events-none" />
+            </div>
+          ) : (
+            <div className={`w-full h-full bg-gradient-to-br ${palette.bg} ${palette.border} border p-3 flex flex-col justify-between text-center relative overflow-hidden shadow-inner`}>
+              <div className="absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/40 to-transparent pointer-events-none" />
+              <span className={`text-[8px] uppercase tracking-widest ${palette.sub} font-mono block truncate pt-0.5`}>
+                {authorName !== "Unknown Author" ? authorName : "Luma Classic"}
+              </span>
+              <div className="my-auto px-0.5">
+                <BookOpen className="w-3.5 h-3.5 mx-auto mb-1 opacity-60 text-white" />
+                <span className={`font-serif text-[11px] font-semibold leading-tight ${palette.text} line-clamp-3`}>
+                  {displayTitle}
+                </span>
+              </div>
+              <span className="text-[7px] text-white/30 uppercase tracking-wider font-mono pb-0.5">
+                {book.primary_file_id ? "Digital Copy" : "Luma"}
               </span>
             </div>
-            <span className="text-[7px] text-white/30 uppercase tracking-wider font-mono pb-0.5">
-              {book.primary_file_id ? "Digital Copy" : "Luma"}
-            </span>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* Hover Inspect Details Button */}
-        {onOpenDetails && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDetails();
-            }}
-            className="absolute top-2 right-2 p-1.5 rounded-md bg-[#FAF7F2]/90 text-[#57534E] hover:text-[#18181B] hover:bg-[#FFFFFF] opacity-0 group-hover:opacity-100 transition-all shadow-sm border border-[#DDD5C7]"
-            title="Inspect Details"
+        {/* Book Metadata below cover */}
+        <div className="mt-2.5 px-0.5 space-y-0.5 w-full">
+          <h3
+            className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F1EA] line-clamp-1 group-hover:text-black dark:group-hover:text-white transition-colors"
+            title={displayTitle}
           >
-            <MoreVertical className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
+            {displayTitle}
+          </h3>
+          <p className="text-[11px] text-[#78716C] dark:text-[#A8A29E] line-clamp-1 hover:underline underline-offset-2">
+            {authorName}
+          </p>
+        </div>
+      </button>
 
-      {/* Book Metadata below cover */}
-      <div className="mt-2.5 px-0.5 space-y-0.5">
-        <h3
-          className="text-xs font-semibold text-[#1C1917] line-clamp-1 group-hover:text-black transition-colors"
-          title={displayTitle}
+      {/* Hover/Focus Inspect Details Button (sibling, never nested inside cover button) */}
+      {onOpenDetails && (
+        <button
+          type="button"
+          onClick={onOpenDetails}
+          className="absolute top-2 right-2 p-1.5 rounded-md bg-[#FAF7F2]/90 text-[#57534E] hover:text-[#18181B] hover:bg-[#FFFFFF] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all shadow-sm border border-[#DDD5C7]"
+          title="Inspect Details"
+          aria-label={`Inspect details for ${displayTitle}`}
         >
-          {displayTitle}
-        </h3>
-        <p className="text-[11px] text-[#78716C] line-clamp-1 hover:underline underline-offset-2">
-          {authorName}
-        </p>
-      </div>
+          <MoreVertical className="w-3.5 h-3.5" />
+        </button>
+      )}
     </div>
   );
 };
@@ -181,13 +186,13 @@ export const BookTable: React.FC<BookTableProps> = ({
       <table className="w-full text-left border-collapse">
         <thead>
           <tr className="border-b border-[#E5DFD3] bg-[#FAF7F2]/80 text-[10px] font-semibold text-[#78716C] uppercase tracking-wider">
-            <th className="py-3 px-4 w-16">COVER</th>
-            <th className="py-3 px-4">TITLE</th>
-            <th className="py-3 px-4">AUTHOR</th>
-            <th className="py-3 px-4">FORMAT</th>
-            <th className="py-3 px-4">PROGRESS</th>
-            <th className="py-3 px-4">STATUS</th>
-            <th className="py-3 px-4">ADDED</th>
+            <th scope="col" className="py-3 px-4 w-16">COVER</th>
+            <th scope="col" className="py-3 px-4">TITLE</th>
+            <th scope="col" className="py-3 px-4">AUTHOR</th>
+            <th scope="col" className="py-3 px-4">FORMAT</th>
+            <th scope="col" className="py-3 px-4">PROGRESS</th>
+            <th scope="col" className="py-3 px-4">STATUS</th>
+            <th scope="col" className="py-3 px-4">ADDED</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#EFEAE1] text-xs text-[#292524]">
@@ -201,8 +206,17 @@ export const BookTable: React.FC<BookTableProps> = ({
             return (
               <tr
                 key={book.id}
+                tabIndex={0}
+                aria-selected={isSelected}
+                aria-label={`Open ${cleanDisplayTitle(book.title)} by ${author}`}
                 onClick={() => onSelectBook(book)}
-                className={`hover:bg-[#FAF6EF] transition-colors cursor-pointer group ${
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectBook(book);
+                  }
+                }}
+                className={`hover:bg-[#FAF6EF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#18181B] transition-colors cursor-pointer group ${
                   isSelected ? "bg-[#F5EFE6]" : ""
                 }`}
               >

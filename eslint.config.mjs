@@ -7,6 +7,7 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/dist/**",
       "**/target/**",
+      "**/target-*/**",
       "**/.system_generated/**",
       "**/src-tauri/**",
       "**/coverage/**",
@@ -26,6 +27,31 @@ export default tseslint.config(
         },
       ],
       "no-undef": "off", // TypeScript itself checks for undefined variables
+    },
+  },
+  {
+    // Architecture boundary (ARCH-02): confine @tauri-apps/* imports to the
+    // dedicated IPC client module so transport isolation cannot regress.
+    files: ["apps/desktop/src/**/*.{ts,tsx}"],
+    ignores: ["apps/desktop/src/lib/tauri.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@tauri-apps/*"],
+              message:
+                "Import @tauri-apps/* only inside apps/desktop/src/lib/tauri.ts.",
+            },
+            {
+              group: ["@luma/*/src/**", "@luma/*/src", "@luma/*/dist/**"],
+              message:
+                "Import workspace packages through their public entry point (@luma/<pkg>), not their internals.",
+            },
+          ],
+        },
+      ],
     },
   },
   {

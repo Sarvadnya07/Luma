@@ -1,0 +1,7 @@
+# 06 — Database & Data Flow
+
+- **Effective Schema (`crates/luma-storage/src/migrations.rs`, V1–V6):** `28` total tables (`27` relational tables + `1` FTS5 virtual table `books_fts`).
+- **Migrations:** V1 (core library/annotations/progress/sessions/bookmarks/change_records/series/tags/collections/covers/import_jobs/settings/backup_records/background_jobs), V2 (`books_fts` + triggers/backfill), V3 (legacy backend tables), V4 (`notes`, `flashcards`, `study_reviews`, `research_projects`, `research_questions`, `research_evidence`, `research_drafts`), V5 (`idx_books_active_title`), V6 (`pending_fs_operations` + `idx_pending_fs_ops_status`).
+- **Repositories (`16` in `crates/luma-storage/src/repos/`):** `annotation_repo`, `author_repo`, `backup_repo`, `book_file_repo`, `book_repo`, `bookmark_repo`, `collection_repo`, `cover_repo`, `job_repo`, `knowledge_repo`, `pending_fs_op_repo`, `reading_repo`, `series_repo`, `session_repo`, `settings_repo`, `tag_repo`.
+- **Legacy Compatibility:** `change_records` (V1) is reserved for future `luma-sync` change capture and has no active sync consumer yet. `LumaApi.migrateLegacyKnowledge()` migrates legacy `localStorage` (`luma_notes_workspace`, `luma_flashcards`) to SQLite idempotently via `luma_knowledge_migrated_v1`.
+- **Concurrency:** Writer connection (`Mutex<Connection>`) + read-only `query_only` connection pool (`with_read_conn`) under SQLite WAL mode with `foreign_keys = ON`.

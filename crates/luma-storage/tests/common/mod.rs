@@ -25,15 +25,66 @@ pub fn seed_books(db: &Database, count: usize) -> f64 {
         .expect("author");
 
     let start = Instant::now();
+    let author_id_str = author.id.to_string();
+    let dev_str = device_id.to_string();
     db.with_write_conn(|conn| {
         let tx = conn.transaction().expect("tx");
-        for i in 0..count {
-            let mut b = Book::new(format!("Validation Book {i:06}"), device_id);
-            b.author_ids.push(author.id);
-            if i % 3 == 0 {
-                b.reading_status = ReadingStatus::Reading;
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    r#"
+                INSERT INTO books (
+                    id, title, subtitle, series_id, series_index, description,
+                    publisher, published_date, language, isbn, cover_image_path,
+                    primary_file_id, reading_status, library_state, trashed_at,
+                    version, created_at, updated_at, device_id, is_deleted
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+                "#,
+                )
+                .expect("prepare insert book");
+            let mut auth_stmt = tx
+                .prepare_cached(
+                    "INSERT INTO book_authors (book_id, author_id, position) VALUES (?1, ?2, ?3)",
+                )
+                .expect("prepare insert author link");
+
+            for i in 0..count {
+                let mut b = Book::new(format!("Validation Book {i:06}"), device_id);
+                if i % 3 == 0 {
+                    b.reading_status = ReadingStatus::Reading;
+                }
+                let book_id_str = b.id.to_string();
+                let state_str = b.library_state.to_string();
+                let status_str = b.reading_status.to_string();
+                let created_str = b.sync.created_at.to_rfc3339();
+                let updated_str = b.sync.updated_at.to_rfc3339();
+                stmt.execute(rusqlite::params![
+                    book_id_str,
+                    b.title,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    Option::<f64>::None,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    Option::<String>::None,
+                    status_str,
+                    state_str,
+                    Option::<String>::None,
+                    b.sync.version.0 as i64,
+                    created_str,
+                    updated_str,
+                    dev_str,
+                    0
+                ])
+                .expect("insert book");
+                auth_stmt
+                    .execute(rusqlite::params![book_id_str, author_id_str, 0])
+                    .expect("insert author link");
             }
-            insert_book(&tx, &b);
         }
         tx.commit().expect("commit");
         Ok(())
@@ -50,8 +101,9 @@ pub fn insert_book(tx: &rusqlite::Transaction<'_>, b: &Book) {
     let created_str = b.sync.created_at.to_rfc3339();
     let updated_str = b.sync.updated_at.to_rfc3339();
     let dev_str = b.sync.device_id.to_string();
-    tx.execute(
-        r#"
+    let mut stmt = tx
+        .prepare_cached(
+            r#"
         INSERT INTO books (
             id, title, subtitle, series_id, series_index, description,
             publisher, published_date, language, isbn, cover_image_path,
@@ -59,36 +111,44 @@ pub fn insert_book(tx: &rusqlite::Transaction<'_>, b: &Book) {
             version, created_at, updated_at, device_id, is_deleted
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
         "#,
-        rusqlite::params![
-            b.id.to_string(),
-            b.title,
-            b.subtitle,
-            b.series_id.map(|s| s.to_string()),
-            b.series_index,
-            b.description,
-            b.publisher,
-            b.published_date,
-            b.language,
-            b.isbn,
-            b.cover_image_path,
-            b.primary_file_id.map(|f| f.to_string()),
-            status_str,
-            state_str,
-            b.trashed_at.map(|t| t.to_rfc3339()),
-            b.sync.version.0 as i64,
-            created_str,
-            updated_str,
-            dev_str,
-            0
-        ],
-    )
+        )
+        .expect("prepare insert book");
+    stmt.execute(rusqlite::params![
+        b.id.to_string(),
+        b.title,
+        b.subtitle,
+        b.series_id.map(|s| s.to_string()),
+        b.series_index,
+        b.description,
+        b.publisher,
+        b.published_date,
+        b.language,
+        b.isbn,
+        b.cover_image_path,
+        b.primary_file_id.map(|f| f.to_string()),
+        status_str,
+        state_str,
+        b.trashed_at.map(|t| t.to_rfc3339()),
+        b.sync.version.0 as i64,
+        created_str,
+        updated_str,
+        dev_str,
+        0
+    ])
     .expect("insert book");
     if let Some(author_id) = b.author_ids.first() {
-        tx.execute(
-            "INSERT INTO book_authors (book_id, author_id, position) VALUES (?1, ?2, ?3)",
-            rusqlite::params![b.id.to_string(), author_id.to_string(), 0],
-        )
-        .expect("insert author link");
+        let mut auth_stmt = tx
+            .prepare_cached(
+                "INSERT INTO book_authors (book_id, author_id, position) VALUES (?1, ?2, ?3)",
+            )
+            .expect("prepare insert author link");
+        auth_stmt
+            .execute(rusqlite::params![
+                b.id.to_string(),
+                author_id.to_string(),
+                0
+            ])
+            .expect("insert author link");
     }
 }
 

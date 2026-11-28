@@ -9,15 +9,14 @@ use luma_storage::jobs::JobManager;
 use luma_storage::repos::JobRepository;
 use luma_storage::services::{
     AnnotationService, BackupService, BookService, BookmarkService, CollectionService,
-    DiagnosticsService, ImportService, LibraryService, MaintenanceService, ReaderService,
-    ReadingProgressService, SearchService, SettingsService,
+    DiagnosticsService, ImportService, KnowledgeService, LibraryService, MaintenanceService,
+    ReaderService, ReadingProgressService, SearchService, SettingsService,
 };
 
 // ============================================================================
 // Constants – centralised messages and event names
 // ============================================================================
 
-const IN_MEMORY_DB_FAIL: &str = "Failed to initialize fallback in-memory database";
 const SHUTDOWN_START_MSG: &str = "Initiating graceful shutdown of LumaAppContext...";
 const SHUTDOWN_COMPLETE_MSG: &str = "LumaAppContext graceful shutdown complete.";
 
@@ -74,6 +73,7 @@ pub struct LumaAppContext {
     pub collection_service: CollectionService,
     pub book_service: BookService,
     pub import_service: ImportService,
+    pub knowledge_service: KnowledgeService,
     pub reader_service: ReaderService,
     pub progress_service: ReadingProgressService,
     pub bookmark_service: BookmarkService,
@@ -86,23 +86,14 @@ pub struct LumaAppContext {
 }
 
 impl LumaAppContext {
-    pub fn new(config: LumaAppContextConfig) -> Self {
+    /// Initialize the application context, failing fast if the data directory or
+    /// on-disk SQLite database cannot be opened (never silently falling back to in-memory).
+    pub fn try_new(config: LumaAppContextConfig) -> Result<Self, Box<dyn std::error::Error>> {
         let db_path = config.db_path();
         let data_dir = config.data_dir;
 
-        // Ensure data directory exists
-
-        std::fs::create_dir_all(&data_dir).expect("Failed to create data directory");
-
-        // Open database, falling back to in-memory on failure
-        let db = Database::open(&db_path).unwrap_or_else(|e| {
-            tracing::warn!(
-                "Failed to open database at {}: {}. Falling back to in-memory.",
-                db_path.display(),
-                e
-            );
-            Database::open_in_memory().expect(IN_MEMORY_DB_FAIL)
-        });
+        std::fs::create_dir_all(&data_dir)?;
+        let db = Database::open(&db_path)?;
 
         let event_bus = EventBus::default();
         let file_service = FileService::new(&data_dir);
@@ -114,7 +105,8 @@ impl LumaAppContext {
 
         let library_service = LibraryService::new(db.clone(), event_bus.clone());
         let collection_service = CollectionService::new(db.clone());
-        let book_service = BookService::new(db.clone(), event_bus.clone(), cache.clone());
+        let book_service = BookService::new(db.clone(), event_bus.clone(), cache.clone())
+            .with_file_service(file_service.clone());
         let import_service = ImportService::new(
             db.clone(),
             file_service.clone(),
@@ -122,6 +114,7 @@ impl LumaAppContext {
             job_manager.clone(),
             cache.clone(),
         );
+        let knowledge_service = KnowledgeService::new(db.clone());
         let reader_service = ReaderService::new(db.clone(), cache.clone());
         let progress_service = ReadingProgressService::new(db.clone(), event_bus.clone());
         let bookmark_service = BookmarkService::new(db.clone(), event_bus.clone());
@@ -145,7 +138,11 @@ impl LumaAppContext {
             cache.clone(),
         );
 
-        Self {
+        if let Err(error) = maintenance_service.reconcile_pending_operations() {
+            tracing::warn!(%error, "Startup pending filesystem reconciliation failed");
+        }
+
+        Ok(Self {
             db,
             event_bus,
             file_service,
@@ -156,6 +153,7 @@ impl LumaAppContext {
             collection_service,
             book_service,
             import_service,
+            knowledge_service,
             reader_service,
             progress_service,
             bookmark_service,
@@ -165,7 +163,7 @@ impl LumaAppContext {
             backup_service,
             maintenance_service,
             diagnostics_service,
-        }
+        })
     }
 
     /// Spawn background bridge forwarding internal domain events to Tauri webview events
@@ -173,32 +171,47 @@ impl LumaAppContext {
         let mut rx = self.event_bus.subscribe();
 
         tauri::async_runtime::spawn(async move {
-            while let Ok(event) = rx.recv().await {
-                let event_name = match &event {
-                    DomainEvent::BookImported { .. } => EVENT_BOOK_IMPORTED,
-                    DomainEvent::BookUpdated { .. } => EVENT_BOOK_UPDATED,
-                    DomainEvent::BookTrashed { .. }
-                    | DomainEvent::BookRestored { .. }
-                    | DomainEvent::BookDeleted { .. } => EVENT_LIBRARY_STATE_CHANGED,
-                    DomainEvent::AnnotationCreated { .. }
-                    | DomainEvent::AnnotationUpdated { .. }
-                    | DomainEvent::AnnotationDeleted { .. } => EVENT_ANNOTATION_CHANGED,
-                    DomainEvent::ReadingProgressChanged { .. } => EVENT_PROGRESS_CHANGED,
-                    DomainEvent::JobProgressUpdated { .. }
-                    | DomainEvent::JobCompleted { .. }
-                    | DomainEvent::JobFailed { .. } => EVENT_JOB_PROGRESS,
-                    DomainEvent::SettingsChanged { .. } => EVENT_SETTINGS_CHANGED,
-                    DomainEvent::BackupCompleted { .. } => EVENT_BACKUP_COMPLETED,
-                    _ => EVENT_DOMAIN,
-                };
-                let _ = app.emit(event_name, &event);
+            loop {
+                match rx.recv().await {
+                    Ok(event) => {
+                        let event_name = match &event {
+                            DomainEvent::BookImported { .. } => EVENT_BOOK_IMPORTED,
+                            DomainEvent::BookUpdated { .. } => EVENT_BOOK_UPDATED,
+                            DomainEvent::BookTrashed { .. }
+                            | DomainEvent::BookRestored { .. }
+                            | DomainEvent::BookDeleted { .. } => EVENT_LIBRARY_STATE_CHANGED,
+                            DomainEvent::AnnotationCreated { .. }
+                            | DomainEvent::AnnotationUpdated { .. }
+                            | DomainEvent::AnnotationDeleted { .. } => EVENT_ANNOTATION_CHANGED,
+                            DomainEvent::ReadingProgressChanged { .. } => EVENT_PROGRESS_CHANGED,
+                            DomainEvent::JobProgressUpdated { .. }
+                            | DomainEvent::JobCompleted { .. }
+                            | DomainEvent::JobFailed { .. } => EVENT_JOB_PROGRESS,
+                            DomainEvent::SettingsChanged { .. } => EVENT_SETTINGS_CHANGED,
+                            DomainEvent::BackupCompleted { .. } => EVENT_BACKUP_COMPLETED,
+                            _ => EVENT_DOMAIN,
+                        };
+                        let _ = app.emit(event_name, &event);
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                        tracing::warn!(
+                            skipped,
+                            "Event bridge lagged behind EventBus; continuing subscription"
+                        );
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
             }
         });
     }
 
-    /// Perform clean shutdown: flush caches, cleanup staging, and checkpoint SQLite WAL
+    /// Perform clean shutdown: cancel active jobs, cleanup staging, and checkpoint SQLite WAL
     pub fn shutdown(&self) {
         tracing::info!("{}", SHUTDOWN_START_MSG);
+        let cancelled = self.job_manager.cancel_all_active_sync();
+        if cancelled > 0 {
+            tracing::info!(cancelled, "Cancelled active background jobs on shutdown");
+        }
         let _ = self.file_service.cleanup_staging();
         let _ = self.db.with_conn(|conn| {
             let _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);", []);

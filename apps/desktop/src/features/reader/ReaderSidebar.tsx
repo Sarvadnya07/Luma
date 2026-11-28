@@ -48,13 +48,15 @@ export const ReaderSidebar: React.FC = () => {
 
       return (
         <div key={idx} className="space-y-1">
-          <div
-            className={`w-full flex items-center justify-between py-1.5 px-3 rounded-lg text-xs font-medium transition-colors group cursor-pointer ${
+          <button
+            type="button"
+            className={`w-full flex items-center justify-between py-1.5 px-3 rounded-lg text-xs font-medium transition-colors group text-left ${
               !hasChildren && activeSectionId === item.title
                 ? "bg-[#E4DED3] dark:bg-[#27272A] text-[#1C1917] dark:text-[#F5F1EA] font-semibold"
                 : "text-[#57534E] dark:text-[#D4D4D8] hover:bg-[#EBE5DB] dark:hover:bg-[#27272A] hover:text-[#1C1917] dark:hover:text-[#F5F1EA]"
             }`}
             style={{ paddingLeft: `${depth * 16 + 12}px` }}
+            aria-expanded={hasChildren ? isExpanded : undefined}
             onClick={() => {
               if (hasChildren) {
                 toggleExpand(item.title);
@@ -67,37 +69,29 @@ export const ReaderSidebar: React.FC = () => {
                 } else {
                   loadChapter(idx);
                 }
-
-
               }
             }}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <span className="flex items-center gap-1.5 min-w-0">
               <span className="truncate">{item.title}</span>
-            </div>
+            </span>
 
-            <div className="flex items-center gap-1.5 flex-shrink-0">
+            <span className="flex items-center gap-1.5 flex-shrink-0">
               {hasChildren ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleExpand(item.title);
-                  }}
-                  className="p-0.5 text-[#78716C] dark:text-[#A1A1AA]"
-                >
+                <span className="p-0.5 text-[#78716C] dark:text-[#A1A1AA]" aria-hidden="true">
                   {isExpanded ? (
                     <ChevronDown className="w-3.5 h-3.5" />
                   ) : (
                     <ChevronRight className="w-3.5 h-3.5" />
                   )}
-                </button>
+                </span>
               ) : item.play_order ? (
                 <span className="text-[11px] text-[#A8A29E] dark:text-[#71717A] font-serif">
                   {item.play_order}
                 </span>
               ) : null}
-            </div>
-          </div>
+            </span>
+          </button>
 
           {hasChildren && isExpanded && (
             <div className="space-y-0.5">

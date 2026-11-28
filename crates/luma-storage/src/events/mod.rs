@@ -94,11 +94,51 @@ pub enum DomainEvent {
     },
 }
 
+/// Explicit classification of domain events for delivery & reload semantics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventCategory {
+    Informational,
+    Progress,
+    UiInvalidation,
+    CriticalStateTransition,
+}
+
+impl DomainEvent {
+    pub fn category(&self) -> EventCategory {
+        match self {
+            Self::JobProgressUpdated { .. } => EventCategory::Progress,
+            Self::JobCompleted { .. } | Self::JobFailed { .. } | Self::BackupCompleted { .. } => {
+                EventCategory::CriticalStateTransition
+            }
+            Self::BookImported { .. }
+            | Self::BookUpdated { .. }
+            | Self::BookFileChanged { .. }
+            | Self::BookTrashed { .. }
+            | Self::BookRestored { .. }
+            | Self::BookDeleted { .. }
+            | Self::AnnotationCreated { .. }
+            | Self::AnnotationUpdated { .. }
+            | Self::AnnotationDeleted { .. }
+            | Self::BookmarkCreated { .. }
+            | Self::BookmarkDeleted { .. }
+            | Self::SearchIndexUpdated { .. }
+            | Self::LibraryReconciled { .. }
+            | Self::SettingsChanged { .. } => EventCategory::UiInvalidation,
+            Self::ReadingProgressChanged { .. } => EventCategory::Informational,
+        }
+    }
+}
+
 // ============================================================================
 // EventBus
 // ============================================================================
 
-/// An event bus that broadcasts domain events to multiple subscribers.
+/// An event bus that broadcasts post-commit domain events to multiple subscribers.
+///
+/// Delivery semantics:
+/// - SQLite remains authoritative; events are notifications emitted after persistence commits.
+/// - Slow or dropped subscribers never block other subscribers or fail committed mutations.
+/// - Lagged subscribers receive `RecvError::Lagged(skipped)` and reload authoritative state.
 #[derive(Clone)]
 pub struct EventBus {
     sender: broadcast::Sender<DomainEvent>,
@@ -122,10 +162,19 @@ impl EventBus {
         Self { sender }
     }
 
-    /// Publishes an event to all active subscribers.
-    /// If there are no receivers, the send is ignored.
+    /// Publishes an event to all active subscribers without failing or blocking on 0 receivers.
     pub fn publish(&self, event: DomainEvent) {
-        let _ = self.sender.send(event);
+        let _ = self.try_publish(event);
+    }
+
+    /// Publishes an event and returns the number of active subscribers that received it.
+    pub fn try_publish(&self, event: DomainEvent) -> usize {
+        self.sender.send(event).unwrap_or(0)
+    }
+
+    /// Returns the number of currently active subscribers.
+    pub fn subscriber_count(&self) -> usize {
+        self.sender.receiver_count()
     }
 
     /// Subscribes to the event bus, returning a receiver that will receive future events.

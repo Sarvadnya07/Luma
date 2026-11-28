@@ -106,6 +106,7 @@ define_id!(ResearchProjectId, "proj");
 define_id!(ResearchQuestionId, "q");
 define_id!(ResearchEvidenceId, "evi");
 define_id!(ResearchDraftId, "drf");
+define_id!(OperationId, "op");
 
 // ============================================================================
 // Tests

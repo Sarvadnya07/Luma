@@ -403,6 +403,22 @@ pub fn run_migrations(conn: &mut Connection) -> StorageResult<()> {
         )?;
     }
 
+    if current_version < 5 {
+        tx.execute_batch(V5_LIBRARY_QUERY_INDEXES)?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (5, datetime('now'))",
+            [],
+        )?;
+    }
+
+    if current_version < 6 {
+        tx.execute_batch(V6_PENDING_FS_OPERATIONS)?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (6, datetime('now'))",
+            [],
+        )?;
+    }
+
     tx.commit()?;
     Ok(())
 }
@@ -508,4 +524,23 @@ CREATE INDEX IF NOT EXISTS idx_research_drafts_project ON research_drafts(projec
 -- Analytics indexes on reading_sessions
 CREATE INDEX IF NOT EXISTS idx_reading_sessions_started ON reading_sessions(started_at);
 CREATE INDEX IF NOT EXISTS idx_reading_sessions_book_started ON reading_sessions(book_id, started_at);
+"#;
+
+pub const V5_LIBRARY_QUERY_INDEXES: &str = r#"
+CREATE INDEX IF NOT EXISTS idx_books_active_title ON books(is_deleted, library_state, title);
+"#;
+
+pub const V6_PENDING_FS_OPERATIONS: &str = r#"
+CREATE TABLE IF NOT EXISTS pending_fs_operations (
+    id TEXT PRIMARY KEY,
+    op_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    source_path TEXT,
+    target_path TEXT,
+    status TEXT NOT NULL,
+    error_details TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pending_fs_ops_status ON pending_fs_operations(status);
 "#;

@@ -5,6 +5,7 @@ pub mod bookmark_service;
 pub mod collection_service;
 pub mod diagnostics_service;
 pub mod import_service;
+pub mod knowledge_service;
 pub mod library_service;
 pub mod maintenance_service;
 pub mod progress_service;
@@ -21,6 +22,7 @@ pub use diagnostics_service::{
     DiagnosticsReport, DiagnosticsService, HealthStatus, SubsystemHealth,
 };
 pub use import_service::ImportService;
+pub use knowledge_service::KnowledgeService;
 pub use library_service::{BookDetailViewData, BulkOperationResult, LibraryService};
 pub use maintenance_service::{MaintenanceResult, MaintenanceService};
 pub use progress_service::ReadingProgressService;

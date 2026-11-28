@@ -3,9 +3,9 @@ use tauri::State;
 use tracing::{debug, error, info, instrument};
 
 use luma_core::error::BackendError;
-use luma_core::ids::{BookId, DeviceId, SessionId};
+use luma_core::ids::{BookId, SessionId};
 use luma_core::models::reading::{ReadingProgress, ReadingSession};
-use luma_storage::repos::{ReadingAnalytics, ReadingSessionRepository};
+use luma_storage::repos::ReadingAnalytics;
 
 use crate::context::LumaAppContext;
 
@@ -77,15 +77,13 @@ pub fn start_reading_session(
     start_progress: f32,
 ) -> Result<ReadingSession, BackendError> {
     let bid = parse_book_id(&book_id)?;
-    let dev_id = DeviceId::new();
-    let session = ReadingSession::start(bid, dev_id, start_progress);
-    debug!(session_id = %session.id, "Starting reading session");
-
-    let repo = ReadingSessionRepository::new(ctx.db.clone());
-    repo.insert(&session).map_err(|e| {
-        error!(error = %e, "Failed to record start of reading session");
-        BackendError::storage(e.to_string())
-    })?;
+    let session = ctx
+        .progress_service
+        .start_session(bid, start_progress)
+        .map_err(|e| {
+            error!(error = %e, "Failed to record start of reading session");
+            BackendError::from(e)
+        })?;
 
     info!(session_id = %session.id, "Reading session started");
     Ok(session)
@@ -104,11 +102,11 @@ pub fn complete_reading_session(
         .map_err(|_| BackendError::validation("Invalid session_id format"))?;
     debug!(session_id = %sid, duration = duration_seconds, "Completing reading session");
 
-    let repo = ReadingSessionRepository::new(ctx.db.clone());
-    repo.complete_session(&sid, end_progress, duration_seconds)
+    ctx.progress_service
+        .complete_session(&sid, end_progress, duration_seconds)
         .map_err(|e| {
             error!(error = %e, "Failed to complete reading session");
-            BackendError::storage(e.to_string())
+            BackendError::from(e)
         })?;
 
     info!(session_id = %sid, "Reading session completed");
@@ -121,9 +119,8 @@ pub fn get_reading_analytics(
     ctx: State<'_, LumaAppContext>,
 ) -> Result<ReadingAnalytics, BackendError> {
     debug!("Aggregating reading analytics");
-    let repo = ReadingSessionRepository::new(ctx.db.clone());
-    repo.get_analytics().map_err(|e| {
+    ctx.progress_service.get_analytics().map_err(|e| {
         error!(error = %e, "Failed to compute reading analytics");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })
 }

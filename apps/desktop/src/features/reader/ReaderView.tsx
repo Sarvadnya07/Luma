@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import {
   ArrowLeft,
   ListTree,
@@ -15,11 +15,21 @@ import { Book } from "@luma/shared-types";
 import { useReaderStore } from "../../state/readerContext";
 import { ReaderSidebar } from "./ReaderSidebar";
 import { TypographySettingsDrawer } from "./TypographySettingsDrawer";
-import { EpubReaderView } from "./EpubReaderView";
-import { PdfReaderView } from "./PdfReaderView";
-import { EInkReaderView } from "./EInkReaderView";
-import { CbzReaderView } from "./CbzReaderView";
+import { ErrorBoundary } from "../../app/ErrorBoundary";
 import { perfTelemetry } from "../../lib/perfTelemetry";
+
+const EpubReaderView = lazy(() =>
+  import("./EpubReaderView").then((m) => ({ default: m.EpubReaderView }))
+);
+const PdfReaderView = lazy(() =>
+  import("./PdfReaderView").then((m) => ({ default: m.PdfReaderView }))
+);
+const EInkReaderView = lazy(() =>
+  import("./EInkReaderView").then((m) => ({ default: m.EInkReaderView }))
+);
+const CbzReaderView = lazy(() =>
+  import("./CbzReaderView").then((m) => ({ default: m.CbzReaderView }))
+);
 
 export interface ReaderViewProps {
   book: Book;
@@ -33,16 +43,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   onToggleDarkMode,
 }) => {
   useEffect(() => {
-    console.log("[LUMA-OPEN] 9. READER_VIEW_MOUNT", {
-      timestamp: new Date().toISOString(),
-      bookId: book.id,
-      title: book.title,
-    });
     perfTelemetry.mark("LUMA_PERF_READER_VISIBLE", { bookId: book.id });
-  }, [book.id, book.title]);
+  }, [book.id]);
 
   const closeReader = useReaderStore((s) => s.closeReader);
 
+  const loading = useReaderStore((s) => s.loading);
   const documentData = useReaderStore((s) => s.documentData);
   const readingProgress = useReaderStore((s) => s.readingProgress);
   const bookmarks = useReaderStore((s) => s.bookmarks);
@@ -190,15 +196,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           {/* Typography Settings (TT icon) */}
           <button
+            type="button"
             onClick={toggleTypography}
             className="p-1.5 rounded-md text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A] transition-colors font-serif font-bold text-xs"
             title="Reading Settings & Themes"
+            aria-label="Reading Settings & Themes"
           >
             <span className="text-xs tracking-tighter">TT</span>
           </button>
 
           {/* Table of Contents */}
           <button
+            type="button"
             onClick={() => setSidebarTab(sidebarTab === "toc" ? null : "toc")}
             className={`p-1.5 rounded-md transition-colors ${
               sidebarTab === "toc"
@@ -206,12 +215,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 : "text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A]"
             }`}
             title="Table of Contents (T)"
+            aria-label="Table of Contents"
+            aria-pressed={sidebarTab === "toc"}
           >
             <ListTree className="w-4 h-4" />
           </button>
 
           {/* Annotations & Notes */}
           <button
+            type="button"
             onClick={() => setSidebarTab(sidebarTab === "annotations" ? null : "annotations")}
             className={`p-1.5 rounded-md transition-colors ${
               sidebarTab === "annotations"
@@ -219,12 +231,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 : "text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A]"
             }`}
             title="Annotations & Notes (A)"
+            aria-label="Annotations & Notes"
+            aria-pressed={sidebarTab === "annotations"}
           >
             <Highlighter className="w-4 h-4" />
           </button>
 
           {/* In-Doc Search */}
           <button
+            type="button"
             onClick={() => setSidebarTab(sidebarTab === "search" ? null : "search")}
             className={`p-1.5 rounded-md transition-colors ${
               sidebarTab === "search"
@@ -232,12 +247,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 : "text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A]"
             }`}
             title="Search in Document (F)"
+            aria-label="Search in Document"
+            aria-pressed={sidebarTab === "search"}
           >
             <Search className="w-4 h-4" />
           </button>
 
           {/* Bookmark Current Page */}
           <button
+            type="button"
             onClick={toggleBookmark}
             className={`p-1.5 rounded-md transition-colors ${
               isCurrentBookmarked
@@ -245,15 +263,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 : "text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A]"
             }`}
             title={isCurrentBookmarked ? "Remove bookmark" : "Bookmark this location (B)"}
+            aria-label={isCurrentBookmarked ? "Remove bookmark" : "Bookmark this location"}
+            aria-pressed={!!isCurrentBookmarked}
           >
             <BookmarkIcon className={`w-4 h-4 ${isCurrentBookmarked ? "fill-amber-500" : ""}`} />
           </button>
 
           {/* Fullscreen Toggle */}
           <button
+            type="button"
             onClick={toggleFullscreen}
             className="p-1.5 rounded-md text-[#78716C] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F5F1EA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A] transition-colors hidden sm:block"
             title="Toggle Fullscreen"
+            aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+            aria-pressed={isFullscreen}
           >
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
           </button>
@@ -269,16 +292,45 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         <TypographySettingsDrawer />
 
         {/* Document Engine Viewport */}
-        <main className="flex-1 h-full overflow-hidden flex flex-col relative bg-[#FAF7F2]">
-          {settings.theme === "eink" ? (
-            <EInkReaderView />
-          ) : isPdf ? (
-            <PdfReaderView />
-          ) : isCbz ? (
-            <CbzReaderView />
-          ) : (
-            <EpubReaderView />
-          )}
+        <main className="flex-1 h-full overflow-hidden flex flex-col relative bg-[#FAF7F2] dark:bg-[#141312]">
+          <ErrorBoundary fallbackTitle="Document failed to render" onReset={closeReader}>
+            <Suspense
+              fallback={
+                <div className="flex-1 flex items-center justify-center text-xs text-[#78716C] dark:text-[#A8A29E]">
+                  Loading document viewport...
+                </div>
+              }
+            >
+              {!documentData ? (
+                loading ? (
+                  <div className="flex-1 flex items-center justify-center text-xs text-[#78716C] dark:text-[#A8A29E]" role="status" aria-live="polite">
+                    Opening document...
+                  </div>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
+                    <p className="text-sm font-medium text-[#1C1917] dark:text-[#F5F1EA]">
+                      {statusMessage || "Unable to open this document."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={closeReader}
+                      className="px-4 py-2 rounded-lg bg-[#18181B] text-white dark:bg-[#F2C14E] dark:text-[#141312] text-xs font-semibold"
+                    >
+                      Return to Library
+                    </button>
+                  </div>
+                )
+              ) : settings.theme === "eink" ? (
+                <EInkReaderView />
+              ) : isPdf ? (
+                <PdfReaderView />
+              ) : isCbz ? (
+                <CbzReaderView />
+              ) : (
+                <EpubReaderView />
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

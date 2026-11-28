@@ -33,7 +33,11 @@ impl CanonicalDocument {
         match format {
             DocumentFormat::Epub => EpubDocument::open(p).map(Self::Epub),
             DocumentFormat::Pdf => PdfDocument::open(p).map(Self::Pdf),
-            DocumentFormat::Cbz | DocumentFormat::Cbr => CbzDocument::open(p).map(Self::Cbz),
+            DocumentFormat::Cbz => CbzDocument::open(p).map(Self::Cbz),
+            DocumentFormat::Cbr => Err(LumaError::UnsupportedFormat(
+                "CBR (RAR archive) reading is not implemented; convert to CBZ (ZIP) to open."
+                    .to_string(),
+            )),
             DocumentFormat::Txt => TextDocument::open(p).map(Self::Text),
             DocumentFormat::Md => MarkdownDocument::open(p).map(Self::Markdown),
             DocumentFormat::Html => HtmlDocument::open(p).map(Self::Html),

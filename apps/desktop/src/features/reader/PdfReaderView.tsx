@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,13 +10,14 @@ import {
   Bookmark as BookmarkIcon,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { DocumentSearchMatch } from "@luma/shared-types";
+import type { DocumentRange, DocumentSearchMatch } from "@luma/shared-types";
 import { useReaderStore } from "../../state/readerContext";
 import { LumaApi } from "../../lib/tauri";
 import { TextSelectionToolbar } from "./TextSelectionToolbar";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import { pdfjsLib } from "./pdfWorker";
 import { perfTelemetry } from "../../lib/perfTelemetry";
+import { serializePdfSelectionToAnchor, SerializedPdfSelection } from "./pdfHighlight";
 
 
 export const PdfReaderView: React.FC = () => {
@@ -40,6 +41,7 @@ export const PdfReaderView: React.FC = () => {
   const [selectionPos, setSelectionPos] = useState<{ top: number; left: number } | null>(null);
   const [selectedText, setSelectedText] = useState<string>("");
   const [selectedPageNum, setSelectedPageNum] = useState<number | undefined>(undefined);
+  const [selectedPdfAnchor, setSelectedPdfAnchor] = useState<SerializedPdfSelection | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const totalPages = Math.max(1, pdfDoc?.numPages || documentData?.total_pages_or_spines || 1);
@@ -53,42 +55,41 @@ export const PdfReaderView: React.FC = () => {
     }
   }, [currentPdfPage, isDualSpread]);
 
-  useEffect(() => {
-    console.log("[LUMA-OPEN] 10. FORMAT_READER_MOUNT", {
-      timestamp: new Date().toISOString(),
-      bookId: currentBook?.id,
-      format: "pdf",
-      totalPages,
-      currentPage: currentPdfPage,
-    });
-  }, [currentBook?.id]);
-
-  // Load PDF Document bytes into PDF.js proxy
+  // Load PDF Document bytes into PDF.js proxy (with deterministic cleanup/destroy)
   useEffect(() => {
     let isCancelled = false;
+    let activeDoc: PDFDocumentProxy | null = null;
+    let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
 
     async function loadPdfBytes() {
-      if (!currentBook) return;
+      if (!currentBook) {
+        setPdfDoc(null);
+        return;
+      }
       try {
-        const primaryId = currentBook.primary_file_id || undefined;
+        const primaryId = documentData?.file.id || currentBook.primary_file_id || undefined;
         const bytes = await LumaApi.getBookFileBytes(currentBook.id, primaryId);
         if (isCancelled) return;
 
         if (bytes && bytes.length > 0) {
           const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-          const loadingTask = pdfjsLib.getDocument({
+          loadingTask = pdfjsLib.getDocument({
             data: uint8,
             disableStream: true,
           });
           const doc = await loadingTask.promise;
-          if (!isCancelled) {
-            setPdfDoc(doc);
-            perfTelemetry.mark("LUMA_PERF_PDF_DOCUMENT_READY", { numPages: doc.numPages });
+          if (isCancelled) {
+            void doc.cleanup();
+            return;
           }
-
+          activeDoc = doc;
+          setPdfDoc(doc);
+          perfTelemetry.mark("LUMA_PERF_PDF_DOCUMENT_READY", { numPages: doc.numPages });
         }
       } catch (err) {
-        console.warn("[PdfReaderView] Failed to load PDF file bytes for PDF.js:", err);
+        if (!isCancelled) {
+          console.warn("[PdfReaderView] Failed to load PDF file bytes for PDF.js:", err);
+        }
       }
     }
 
@@ -96,6 +97,21 @@ export const PdfReaderView: React.FC = () => {
 
     return () => {
       isCancelled = true;
+      if (loadingTask) {
+        try {
+          void loadingTask.destroy();
+        } catch {
+          // ignore destroy error
+        }
+      }
+      if (activeDoc) {
+        try {
+          void activeDoc.cleanup();
+        } catch {
+          // ignore cleanup error
+        }
+      }
+      setPdfDoc(null);
     };
   }, [currentBook]);
 
@@ -190,16 +206,23 @@ export const PdfReaderView: React.FC = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [currentPdfPage, isDualSpread, leftPageNum, loadPdfPage, totalPages]);
 
-  const handleMouseUp = () => {
+  const handleMouseUp = useCallback(() => {
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && activeEl.closest('[data-selection-toolbar="true"]')) {
+      return;
+    }
+
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) {
       setSelectionPos(null);
       setSelectedText("");
+      setSelectedPdfAnchor(null);
       return;
     }
     const text = selection.toString().trim();
     if (!text) {
       setSelectionPos(null);
+      setSelectedPdfAnchor(null);
       return;
     }
     const range = selection.getRangeAt(0);
@@ -209,34 +232,70 @@ export const PdfReaderView: React.FC = () => {
     const anchorNode = selection.anchorNode;
     const pageContainer = (anchorNode instanceof HTMLElement ? anchorNode : anchorNode?.parentElement)?.closest("[data-page-num]");
     const pageNumAttr = pageContainer?.getAttribute("data-page-num");
-    if (pageNumAttr) {
-      setSelectedPageNum(parseInt(pageNumAttr, 10));
-    } else {
-      setSelectedPageNum(isDualSpread ? leftPageNum : currentPdfPage);
-    }
+    const pageNum = pageNumAttr
+      ? parseInt(pageNumAttr, 10)
+      : isDualSpread
+      ? leftPageNum
+      : currentPdfPage;
+    setSelectedPageNum(pageNum);
+
+    const textLayerEl = pageContainer?.querySelector<HTMLElement>(".textLayer");
+    const serialized = textLayerEl ? serializePdfSelectionToAnchor(textLayerEl, range, pageNum) : null;
+    setSelectedPdfAnchor(serialized);
 
     setSelectedText(text);
     setSelectionPos({
       top: rect.top,
       left: rect.left + rect.width / 2,
     });
-  };
+  }, [currentPdfPage, isDualSpread, leftPageNum]);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        handleMouseUp();
+      }, 120);
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("selectionchange", onSelectionChange);
+    };
+  }, [handleMouseUp]);
 
   return (
     <div
-      className="relative w-full h-full flex bg-[#FAF7F2] dark:bg-[#141312] select-text overflow-hidden text-[#1C1917] dark:text-[#F5F1EA]"
+      tabIndex={0}
+      aria-label="PDF document viewport"
+      className="relative w-full h-full flex bg-[#FAF7F2] dark:bg-[#141312] select-text overflow-hidden text-[#1C1917] dark:text-[#F5F1EA] focus:outline-none"
       onMouseUp={handleMouseUp}
+      onKeyUp={handleMouseUp}
     >
       <TextSelectionToolbar
         position={selectionPos}
         selectedText={selectedText}
         onHighlight={(colorHex, note) => {
-          createHighlight(colorHex, selectedText, undefined, undefined, note, selectedPageNum);
+          const docRange: DocumentRange | undefined = selectedPdfAnchor?.documentRange;
+          createHighlight(
+            colorHex,
+            selectedPdfAnchor?.quote || selectedText,
+            selectedPdfAnchor?.prefix,
+            selectedPdfAnchor?.suffix,
+            note,
+            selectedPageNum,
+            docRange
+          );
           window.getSelection()?.removeAllRanges();
           setSelectionPos(null);
+          setSelectedPdfAnchor(null);
         }}
         onBookmark={toggleBookmark}
-        onClose={() => setSelectionPos(null)}
+        onClose={() => {
+          setSelectionPos(null);
+          setSelectedPdfAnchor(null);
+        }}
       />
 
       {/* Left Thumbnail & TOC Sidebar */}

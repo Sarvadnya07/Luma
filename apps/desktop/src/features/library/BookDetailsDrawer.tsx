@@ -137,6 +137,14 @@ export const BookDetailsDrawer: React.FC<BookDetailsDrawerProps> = ({
 
   return (
     <aside
+      role="complementary"
+      aria-label={`Details for ${displayTitle}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          handleClose();
+        }
+      }}
       className={`fixed inset-y-0 right-0 bg-[#FAF7F2] border-l border-[#18181B]/20 dark:border-white/20 shadow-[0_0_40px_rgba(0,0,0,0.18)] z-40 flex flex-col animate-in slide-in-from-right duration-200 select-none ${className}`}
       style={{ width }}
     >

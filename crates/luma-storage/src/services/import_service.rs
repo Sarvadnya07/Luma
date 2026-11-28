@@ -59,42 +59,11 @@ impl ImportService {
         file_path: P,
         device_id: DeviceId,
     ) -> Result<(Book, BookFile, DuplicateAssessment)> {
-        let mut resolved_path = file_path.as_ref().to_path_buf();
-        if !resolved_path.exists() {
-            if let Some(filename) = resolved_path.file_name() {
-                let home = std::env::var("USERPROFILE")
-                    .or_else(|_| std::env::var("HOME"))
-                    .ok()
-                    .map(PathBuf::from);
-
-                let candidates = [
-                    self.file_service.library_dir().join(filename),
-                    std::env::current_dir().unwrap_or_default().join(filename),
-                    home.as_ref()
-                        .map(|h| h.join("Downloads").join(filename))
-                        .unwrap_or_default(),
-                    home.as_ref()
-                        .map(|h| h.join("Desktop").join(filename))
-                        .unwrap_or_default(),
-                    home.as_ref()
-                        .map(|h| h.join("Documents").join(filename))
-                        .unwrap_or_default(),
-                ];
-
-                for candidate in candidates {
-                    if !candidate.as_os_str().is_empty() && candidate.exists() {
-                        resolved_path = candidate;
-                        break;
-                    }
-                }
-            }
-        }
-
-        let path = &resolved_path;
+        let path = file_path.as_ref();
         if !path.exists() {
             return Err(LumaError::DocumentError(format!(
                 "File does not exist: {}",
-                file_path.as_ref().display()
+                path.display()
             )));
         }
 
@@ -241,12 +210,28 @@ impl ImportService {
             }
         }
 
-        // 7. Commit staged file to library
+        // 7. Commit staged file to library with durable pending FS operation tracking
         let target_filename = format!("{}_{}", book.id, original_filename);
         let permanent_file_path = self.file_service.library_dir().join(&target_filename);
-        staged.commit(&permanent_file_path)?;
-
+        let staging_str = staged.staging_path.to_string_lossy().to_string();
         let canonical_str = permanent_file_path.to_string_lossy().to_string();
+        let pending_fs_repo = crate::repos::PendingFsOpRepository::new(self.db.clone());
+        let op_id = pending_fs_repo
+            .record_pending(
+                crate::repos::PendingFsOpType::Import,
+                &book.id.to_string(),
+                Some(&staging_str),
+                Some(&canonical_str),
+            )
+            .ok();
+
+        if let Err(e) = staged.commit(&permanent_file_path) {
+            if let Some(ref oid) = op_id {
+                let _ = pending_fs_repo.mark_failed(oid, &e.to_string());
+            }
+            return Err(e);
+        }
+
         let mut book_file = BookFile::new(
             book.id,
             original_filename,
@@ -258,25 +243,41 @@ impl ImportService {
         book_file.canonical_path = Some(canonical_str);
         book.primary_file_id = Some(book_file.id);
 
-        // 8. Database transaction persistence
-        book_repo
-            .insert(&book)
-            .map_err(|e| LumaError::StorageError(e.to_string()))?;
-        file_repo
-            .insert(&book_file)
-            .map_err(|e| LumaError::StorageError(e.to_string()))?;
+        // 8. Database transaction persistence (roll back committed file if DB fails)
+        let persist_result = (|| -> Result<()> {
+            book_repo
+                .insert(&book)
+                .map_err(|e| LumaError::StorageError(e.to_string()))?;
+            if let Err(e) = file_repo.insert(&book_file) {
+                let _ = book_repo.delete_permanently(&book.id);
+                return Err(LumaError::StorageError(e.to_string()));
+            }
 
-        for sub in subjects {
-            let tag = tag_repo
-                .get_or_create_by_name(&sub, device_id)
-                .map_err(|e| LumaError::StorageError(e.to_string()))?;
-            tag_repo
-                .add_tag_to_book(&book.id, &tag.id)
-                .map_err(|e| LumaError::StorageError(e.to_string()))?;
+            for sub in subjects {
+                let tag = tag_repo
+                    .get_or_create_by_name(&sub, device_id)
+                    .map_err(|e| LumaError::StorageError(e.to_string()))?;
+                tag_repo
+                    .add_tag_to_book(&book.id, &tag.id)
+                    .map_err(|e| LumaError::StorageError(e.to_string()))?;
+            }
+
+            // 9. Update FTS5 Search Index
+            self.update_fts_index(&book)?;
+            Ok(())
+        })();
+
+        if let Err(e) = persist_result {
+            let _ = fs::remove_file(&permanent_file_path);
+            if let Some(ref oid) = op_id {
+                let _ = pending_fs_repo.mark_failed(oid, &e.to_string());
+            }
+            return Err(e);
         }
 
-        // 9. Update FTS5 Search Index
-        self.update_fts_index(&book)?;
+        if let Some(ref oid) = op_id {
+            let _ = pending_fs_repo.mark_completed(oid);
+        }
 
         // 10. Invalidate search cache & Publish Domain Event
         if let Ok(handle) = tokio::runtime::Handle::try_current() {

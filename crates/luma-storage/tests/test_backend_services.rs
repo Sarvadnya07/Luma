@@ -44,7 +44,7 @@ async fn test_diagnostics_service() {
         report.overall_status,
         luma_storage::services::HealthStatus::Healthy
     );
-    assert_eq!(report.subsystems.len(), 5);
+    assert_eq!(report.subsystems.len(), 6);
 }
 
 #[tokio::test]

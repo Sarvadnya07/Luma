@@ -26,6 +26,7 @@ export const NotesWorkspace: React.FC = () => {
   const [selectedNoteId, setSelectedNoteId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedCitation, setCopiedCitation] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -66,14 +67,16 @@ export const NotesWorkspace: React.FC = () => {
 
   const handleUpdateActiveNote = (updates: Partial<NoteItem>) => {
     if (!activeNote) return;
+    const previousNote = activeNote;
     const updatedNote = { ...activeNote, ...updates };
     if (updates.content !== undefined) {
       updatedNote.preview = updates.content.slice(0, 100).replace(/\n/g, " ") + (updates.content.length > 100 ? "..." : "");
     }
 
+    setSaveError(null);
     setNotes((prev) => prev.map((n) => (n.id === activeNote.id ? updatedNote : n)));
 
-    // Persist to SQLite
+    // Persist to SQLite with rollback on failure
     LumaApi.updateNote({
       id: updatedNote.id,
       book_id: updatedNote.bookId || null,
@@ -86,7 +89,11 @@ export const NotesWorkspace: React.FC = () => {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       is_deleted: false,
-    }).catch((e) => console.error("Failed to persist note update:", e));
+    }).catch((e) => {
+      console.error("Failed to persist note update:", e);
+      setNotes((prev) => prev.map((n) => (n.id === previousNote.id ? previousNote : n)));
+      setSaveError("Failed to save note changes. Reverted to last saved version.");
+    });
   };
 
   const handleCreateNote = () => {
@@ -100,6 +107,9 @@ export const NotesWorkspace: React.FC = () => {
       content: "",
       quote: undefined,
     };
+    const prevNotes = notes;
+    const prevSelectedId = selectedNoteId;
+    setSaveError(null);
     setNotes([newNote, ...notes]);
     setSelectedNoteId(newNote.id);
 
@@ -115,18 +125,30 @@ export const NotesWorkspace: React.FC = () => {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       is_deleted: false,
-    }).catch((e) => console.error("Failed to create note in SQLite:", e));
+    }).catch((e) => {
+      console.error("Failed to create note in SQLite:", e);
+      setNotes(prevNotes);
+      setSelectedNoteId(prevSelectedId);
+      setSaveError("Failed to create note in database. Changes were reverted.");
+    });
   };
 
   const handleDeleteActiveNote = () => {
     if (!activeNote) return;
     const noteId = activeNote.id;
+    const prevNotes = notes;
+    const prevSelectedId = selectedNoteId;
     const remaining = notes.filter((n) => n.id !== noteId);
+    setSaveError(null);
     setNotes(remaining);
-    if (remaining.length > 0) {
-      setSelectedNoteId(remaining[0]!.id);
-    }
-    LumaApi.deleteNote(noteId).catch((e) => console.error("Failed to delete note from SQLite:", e));
+    setSelectedNoteId(remaining.length > 0 ? remaining[0]!.id : "");
+
+    LumaApi.deleteNote(noteId).catch((e) => {
+      console.error("Failed to delete note from SQLite:", e);
+      setNotes(prevNotes);
+      setSelectedNoteId(prevSelectedId);
+      setSaveError("Failed to delete note from database. Note was restored.");
+    });
   };
 
   const handleFormatCitation = () => {
@@ -238,10 +260,17 @@ export const NotesWorkspace: React.FC = () => {
             </div>
           </div>
 
+          {saveError && (
+            <div role="alert" className="px-6 py-2 bg-rose-50 dark:bg-rose-950/50 border-b border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+              {saveError}
+            </div>
+          )}
+
           {/* Note Body Editor */}
           <div className="max-w-2xl mx-auto w-full px-8 py-8 space-y-6 flex-1 flex flex-col">
             <input
               type="text"
+              aria-label="Note title"
               value={activeNote.title}
               onChange={(e) => handleUpdateActiveNote({ title: e.target.value })}
               placeholder="Note title..."

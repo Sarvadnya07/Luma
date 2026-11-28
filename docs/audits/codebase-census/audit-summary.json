@@ -1,0 +1,46 @@
+{
+  "audit_timestamp": "2026-11-29T01:02:00+05:30",
+  "repository_revision": "6f77c82a5fc8a76828c7fc5615545464ecfc3b72",
+  "branch": "main",
+  "tracked_files": 486,
+  "overall_assessment": "FUNCTIONAL_BUT_INCOMPLETE",
+  "capabilities": {
+    "total": 48,
+    "by_implementation_status": {
+      "COMPLETE": 40,
+      "PARTIAL": 1,
+      "BROKEN": 0,
+      "STUB": 1,
+      "MOCK": 0,
+      "CONFIG_ONLY": 2,
+      "DEAD": 0,
+      "PLANNED": 4,
+      "UNKNOWN": 0
+    },
+    "by_operational_assessment": {
+      "verified_operational": 32,
+      "automated_only": 2,
+      "implemented_unverified": 6,
+      "partially_operational": 1,
+      "nonfunctional": 3,
+      "planned": 4,
+      "unknown": 0
+    }
+  },
+  "technical_artifacts": {
+    "rust_crates": 8,
+    "rust_source_files": 109,
+    "rust_services": 14,
+    "rust_repositories": 16,
+    "tauri_commands": 88,
+    "domain_events": 20,
+    "database_tables": 28,
+    "migrations": 6,
+    "frontend_packages": 6,
+    "frontend_tsx_files": 37,
+    "frontend_api_methods": 96,
+    "rust_test_files": 29,
+    "frontend_test_files": 13,
+    "frontend_vitest_tests": 66
+  }
+}

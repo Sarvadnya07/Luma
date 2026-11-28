@@ -173,11 +173,19 @@ impl FormatCapabilities {
                 supports_embedded_fonts: true,
                 supports_text_extraction: true,
             },
-            DocumentFormat::Cbz | DocumentFormat::Cbr => Self {
+            DocumentFormat::Cbz => Self {
                 supports_reflow: false,
                 supports_fixed_layout: true,
                 supports_cfi: false,
                 supports_page_coordinates: true,
+                supports_embedded_fonts: false,
+                supports_text_extraction: false,
+            },
+            DocumentFormat::Cbr => Self {
+                supports_reflow: false,
+                supports_fixed_layout: false,
+                supports_cfi: false,
+                supports_page_coordinates: false,
                 supports_embedded_fonts: false,
                 supports_text_extraction: false,
             },

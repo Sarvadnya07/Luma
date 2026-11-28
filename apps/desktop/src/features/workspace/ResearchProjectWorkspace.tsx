@@ -42,6 +42,7 @@ export const ResearchProjectWorkspace: React.FC = () => {
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [persistError, setPersistError] = useState<string | null>(null);
 
   // Creation Modals / Inline Forms
   const [isCreatingProject, setIsCreatingProject] = useState(false);
@@ -178,25 +179,33 @@ export const ResearchProjectWorkspace: React.FC = () => {
   const handleDraftChange = (newContent: string) => {
     setDraftContent(newContent);
     if (!selectedProjectId) return;
+    setPersistError(null);
     LumaApi.saveResearchDraft({
       id: `draft_${selectedProjectId}`,
       project_id: selectedProjectId,
       title: draftTitle || "Working Draft",
       content: newContent,
       updated_at: new Date().toISOString(),
-    }).catch((e) => console.error("Failed to save research draft:", e));
+    }).catch((e) => {
+      console.error("Failed to save research draft:", e);
+      setPersistError("Failed to save research draft to database.");
+    });
   };
 
   const handleDraftTitleChange = (newTitle: string) => {
     setDraftTitle(newTitle);
     if (!selectedProjectId) return;
+    setPersistError(null);
     LumaApi.saveResearchDraft({
       id: `draft_${selectedProjectId}`,
       project_id: selectedProjectId,
       title: newTitle,
       content: draftContent,
       updated_at: new Date().toISOString(),
-    }).catch((e) => console.error("Failed to save draft title:", e));
+    }).catch((e) => {
+      console.error("Failed to save draft title:", e);
+      setPersistError("Failed to save draft title to database.");
+    });
   };
 
   const handleAddQuestion = async (e: React.FormEvent) => {
@@ -367,6 +376,14 @@ export const ResearchProjectWorkspace: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#FAF7F2] text-[#1C1917] overflow-y-auto px-8 py-6">
+      {persistError && (
+        <div role="alert" className="mb-4 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 text-xs flex items-center justify-between">
+          <span>{persistError}</span>
+          <button type="button" onClick={() => setPersistError(null)} className="underline ml-4">
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Top Header */}
       <div className="flex items-center justify-between border-b border-[#E5DFD3] pb-4">
         <div className="flex items-center gap-6">

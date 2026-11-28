@@ -51,6 +51,9 @@ export interface SyncDeviceCenterProps {
   onManageDevice?: (deviceId: string) => void;
   onWakeDevice?: (deviceId: string) => void;
   onResolveConflict?: (conflictId: string, chosenDeviceId: string) => void;
+  /** True only when a real sync backend is wired; defaults to false (honest local-only state) */
+  syncAvailable?: boolean;
+  onOpenBackups?: () => void;
   footerText?: string;
   footerLinks?: { label: string; href: string }[];
 }
@@ -270,16 +273,15 @@ export const SyncDeviceCenter: React.FC<SyncDeviceCenterProps> = ({
   onManageDevice,
   onWakeDevice,
   onResolveConflict,
-  footerText = "• LUMA SCHOLARLY PROFESSIONAL — SYNC ACTIVE",
-  footerLinks = [
-    { label: "Documentation", href: "#docs" },
-    { label: "Privacy Policy", href: "#privacy" },
-    { label: "System Status", href: "#status" },
-  ],
+  syncAvailable = false,
+  onOpenBackups,
+  footerText = "• LUMA LOCAL-FIRST MODE — SYNC NOT YET AVAILABLE",
+  footerLinks = [],
 }) => {
   const handleSyncAll = useCallback(() => {
+    if (!syncAvailable) return;
     onSyncAll?.();
-  }, [onSyncAll]);
+  }, [onSyncAll, syncAvailable]);
 
   const handleSyncDevice = useCallback(
     (id: string) => {
@@ -310,60 +312,110 @@ export const SyncDeviceCenter: React.FC<SyncDeviceCenterProps> = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#FAF7F2] text-[#1C1917] overflow-y-auto px-8 py-6 justify-between">
+    <div className="flex-1 flex flex-col h-full bg-[#FAF7F2] dark:bg-[#141312] text-[#1C1917] dark:text-[#F5F1EA] overflow-y-auto px-8 py-6 justify-between">
       <div className="max-w-5xl mx-auto w-full space-y-8 pb-12">
         {/* Top Header */}
-        <div className="flex items-start justify-between border-b border-[#E5DFD3] pb-6">
+        <div className="flex items-start justify-between border-b border-[#E5DFD3] dark:border-[#332E2A] pb-6">
           <div className="space-y-1">
-            <h1 className="font-serif text-3xl font-bold text-[#1C1917] tracking-tight">
+            <h1 className="font-serif text-3xl font-bold text-[#1C1917] dark:text-[#F5F1EA] tracking-tight">
               Device Center
             </h1>
-            <p className="text-xs text-[#78716C] leading-relaxed">
-              Manage your connected hardware and synchronization status.
+            <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
+              {syncAvailable
+                ? "Manage your connected hardware and synchronization status."
+                : "Local-first storage status and device sync availability."}
             </p>
           </div>
 
-          <button
-            onClick={handleSyncAll}
-            disabled={loading || devices.length === 0}
-            className="py-2 px-3.5 bg-white border border-[#DDD5C7] hover:bg-[#F5EFE6] disabled:opacity-50 text-xs font-semibold text-[#1C1917] rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors"
-          >
-            {loading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#78716C]" />
-            ) : (
-              <RefreshCw className="w-3.5 h-3.5 text-[#78716C]" />
-            )}
-            <span>Sync All</span>
-          </button>
+          {syncAvailable && (
+            <button
+              type="button"
+              onClick={handleSyncAll}
+              disabled={loading || devices.length === 0}
+              className="py-2 px-3.5 bg-white dark:bg-[#27272A] border border-[#DDD5C7] dark:border-[#3F3F46] hover:bg-[#F5EFE6] disabled:opacity-50 text-xs font-semibold text-[#1C1917] dark:text-[#F5F1EA] rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors"
+            >
+              {loading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#78716C]" aria-hidden="true" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5 text-[#78716C]" aria-hidden="true" />
+              )}
+              <span>Sync All</span>
+            </button>
+          )}
         </div>
 
         {/* 2‑Column Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-          {/* Left 2 Cols: Device List */}
-          <div className="lg:col-span-2 space-y-4" role="list">
+          {/* Left 2 Cols: Device List or Honest Unavailable State */}
+          <div className="lg:col-span-2 space-y-4">
             {loading ? (
-              <div className="text-center py-12">
-                <Loader2 className="w-8 h-8 animate-spin text-[#78716C] mx-auto" />
+              <div className="text-center py-12" role="status" aria-live="polite">
+                <Loader2 className="w-8 h-8 animate-spin text-[#78716C] mx-auto" aria-hidden="true" />
                 <p className="text-xs text-[#78716C] mt-2">Loading devices…</p>
               </div>
+            ) : !syncAvailable && devices.length === 0 ? (
+              <section
+                aria-labelledby="device-sync-unavailable-title"
+                className="bg-white dark:bg-[#1E1C1A] border border-[#E5DFD3] dark:border-[#38332E] rounded-2xl p-8 space-y-4"
+              >
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-[#FAF7F2] dark:bg-[#27272A] border border-[#E5DFD3] dark:border-[#3F3F46] flex items-center justify-center flex-shrink-0">
+                    <WifiOff className="w-5 h-5 text-[#78716C]" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2
+                        id="device-sync-unavailable-title"
+                        className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F1EA]"
+                      >
+                        Multi-Device Sync Is Not Available Yet
+                      </h2>
+                      <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider rounded bg-[#EFEAE1] dark:bg-[#27272A] text-[#57534E] dark:text-[#D4D4D8] border border-[#DDD5C7] dark:border-[#3F3F46]">
+                        Local-Only Release
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
+                      Luma currently stores your library, annotations, notes, flashcards, and reading progress locally in SQLite on this machine. Peer pairing, remote device discovery, and network synchronization are not implemented in this version.
+                    </p>
+                    <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
+                      To transfer or safeguard your library across machines, create a local snapshot via <strong>Settings &rarr; Backup &amp; Restore</strong>.
+                    </p>
+                    {onOpenBackups && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={onOpenBackups}
+                          className="px-3.5 py-2 bg-[#18181B] hover:bg-[#27272A] text-white dark:bg-[#F2C14E] dark:text-[#141312] rounded-xl text-xs font-semibold transition-colors"
+                        >
+                          Open Backup &amp; Restore
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
             ) : devices.length === 0 ? (
-              <div className="bg-white border border-[#E5DFD3] rounded-2xl p-8 text-center">
-                <Smartphone className="w-8 h-8 text-[#A8A29E] mx-auto" />
-                <h3 className="font-serif text-base font-bold text-[#1C1917] mt-2">No devices connected</h3>
-                <p className="text-xs text-[#78716C]">
-                  Connect a device to start syncing your library.
+              <div className="bg-white dark:bg-[#1E1C1A] border border-[#E5DFD3] dark:border-[#38332E] rounded-2xl p-8 text-center">
+                <Smartphone className="w-8 h-8 text-[#A8A29E] mx-auto" aria-hidden="true" />
+                <h2 className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F1EA] mt-2">
+                  No devices paired
+                </h2>
+                <p className="text-xs text-[#78716C] mt-1">
+                  No remote devices are registered with this workspace.
                 </p>
               </div>
             ) : (
-              devices.map((device) => (
-                <DeviceCard
-                  key={device.id}
-                  device={device}
-                  onSync={handleSyncDevice}
-                  onManage={handleManageDevice}
-                  onWake={handleWakeDevice}
-                />
-              ))
+              <div className="space-y-4" role="list" aria-label="Connected devices">
+                {devices.map((device) => (
+                  <DeviceCard
+                    key={device.id}
+                    device={device}
+                    onSync={handleSyncDevice}
+                    onManage={handleManageDevice}
+                    onWake={handleWakeDevice}
+                  />
+                ))}
+              </div>
             )}
           </div>
 
@@ -380,19 +432,21 @@ export const SyncDeviceCenter: React.FC<SyncDeviceCenterProps> = ({
       </div>
 
       {/* Footer */}
-      <footer className="max-w-5xl mx-auto w-full pt-4 border-t border-[#E5DFD3] flex items-center justify-between text-[11px] text-[#78716C]">
+      <footer className="max-w-5xl mx-auto w-full pt-4 border-t border-[#E5DFD3] dark:border-[#332E2A] flex items-center justify-between text-[11px] text-[#78716C]">
         <span className="font-mono text-[10px]">{footerText}</span>
-        <div className="flex items-center gap-4 text-xs">
-          {footerLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="hover:text-[#1C1917] transition-colors"
-            >
-              {link.label}
-            </a>
-          ))}
-        </div>
+        {footerLinks.length > 0 && (
+          <div className="flex items-center gap-4 text-xs">
+            {footerLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="hover:text-[#1C1917] dark:hover:text-white transition-colors"
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
+        )}
       </footer>
     </div>
   );

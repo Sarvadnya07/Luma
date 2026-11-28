@@ -142,4 +142,169 @@ impl MaintenanceService {
             message: "Database VACUUM and optimization executed successfully".to_string(),
         })
     }
+
+    /// Reconcile incomplete or failed filesystem operations recorded in `pending_fs_operations`.
+    pub fn reconcile_pending_operations(&self) -> Result<MaintenanceResult> {
+        let start = std::time::Instant::now();
+        let pending_repo = crate::repos::PendingFsOpRepository::new(self.db.clone());
+        let ops = pending_repo
+            .list_unresolved()
+            .map_err(|e| LumaError::StorageError(e.to_string()))?;
+
+        let library_root = self
+            .file_service
+            .library_dir()
+            .canonicalize()
+            .unwrap_or_else(|_| self.file_service.library_dir().to_path_buf());
+        let covers_root = self
+            .file_service
+            .covers_dir()
+            .canonicalize()
+            .unwrap_or_else(|_| self.file_service.covers_dir().to_path_buf());
+        let staging_root = self
+            .file_service
+            .staging_dir()
+            .canonicalize()
+            .unwrap_or_else(|_| self.file_service.staging_dir().to_path_buf());
+
+        let mut resolved = 0usize;
+
+        for op in ops {
+            match op.op_type {
+                crate::repos::PendingFsOpType::Import => {
+                    let mut op_error: Option<String> = None;
+
+                    if let Some(ref src) = op.source_path {
+                        let src_path = Path::new(src);
+                        if src_path.exists()
+                            && src_path
+                                .canonicalize()
+                                .map(|c| c.starts_with(&staging_root))
+                                .unwrap_or(false)
+                        {
+                            if let Err(e) = fs::remove_file(src_path) {
+                                op_error =
+                                    Some(format!("Failed to clean staging file {}: {}", src, e));
+                            }
+                        }
+                    }
+
+                    if op_error.is_none() {
+                        if let Some(ref target) = op.target_path {
+                            let target_path = Path::new(target);
+                            if target_path.exists() {
+                                let is_referenced = self
+                                    .db
+                                    .with_conn(|conn| {
+                                        let count: i64 = conn.query_row(
+                                            "SELECT COUNT(*) FROM book_files WHERE relative_path = ?1 OR canonical_path = ?1",
+                                            rusqlite::params![target],
+                                            |r| r.get(0),
+                                        )?;
+                                        Ok(count > 0)
+                                    })
+                                    .unwrap_or(true);
+
+                                if !is_referenced
+                                    && target_path
+                                        .canonicalize()
+                                        .map(|c| c.starts_with(&library_root))
+                                        .unwrap_or(false)
+                                {
+                                    if let Err(e) = fs::remove_file(target_path) {
+                                        op_error = Some(format!(
+                                            "Failed to remove orphaned import target {}: {}",
+                                            target, e
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    match op_error {
+                        None => {
+                            if pending_repo.mark_completed(&op.id).is_ok() {
+                                resolved += 1;
+                            }
+                        }
+                        Some(err) => {
+                            let _ = pending_repo.mark_failed(&op.id, &err);
+                        }
+                    }
+                }
+                crate::repos::PendingFsOpType::Delete => {
+                    let Some(ref target) = op.target_path else {
+                        if pending_repo.mark_completed(&op.id).is_ok() {
+                            resolved += 1;
+                        }
+                        continue;
+                    };
+
+                    let target_path = Path::new(target);
+                    if !target_path.exists() {
+                        if pending_repo.mark_completed(&op.id).is_ok() {
+                            resolved += 1;
+                        }
+                        continue;
+                    }
+
+                    let is_owned = target_path
+                        .canonicalize()
+                        .map(|c| c.starts_with(&library_root) || c.starts_with(&covers_root))
+                        .unwrap_or(false);
+
+                    if !is_owned {
+                        if pending_repo.mark_completed(&op.id).is_ok() {
+                            resolved += 1;
+                        }
+                        continue;
+                    }
+
+                    let is_referenced = self
+                        .db
+                        .with_conn(|conn| {
+                            let file_refs: i64 = conn.query_row(
+                                "SELECT COUNT(*) FROM book_files WHERE relative_path = ?1 OR canonical_path = ?1",
+                                rusqlite::params![target],
+                                |r| r.get(0),
+                            )?;
+                            let cover_refs: i64 = conn.query_row(
+                                "SELECT COUNT(*) FROM books WHERE cover_image_path = ?1",
+                                rusqlite::params![target],
+                                |r| r.get(0),
+                            )?;
+                            Ok(file_refs > 0 || cover_refs > 0)
+                        })
+                        .unwrap_or(true);
+
+                    if is_referenced {
+                        if pending_repo.mark_completed(&op.id).is_ok() {
+                            resolved += 1;
+                        }
+                        continue;
+                    }
+
+                    match fs::remove_file(target_path) {
+                        Ok(()) => {
+                            if pending_repo.mark_completed(&op.id).is_ok() {
+                                resolved += 1;
+                            }
+                        }
+                        Err(e) => {
+                            let _ = pending_repo.mark_failed(&op.id, &e.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        let duration_ms = start.elapsed().as_secs_f64() * 1000.0;
+        Ok(MaintenanceResult {
+            operation: "reconcile_pending_operations".to_string(),
+            items_processed: resolved,
+            duration_ms,
+            message: format!("Reconciled {} pending filesystem operations", resolved),
+        })
+    }
 }

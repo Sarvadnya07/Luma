@@ -25,19 +25,23 @@ export const AnnotationItem: React.FC<AnnotationItemProps> = ({
             {annotation.annotation_type}
           </span>
         </div>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           <button
+            type="button"
             onClick={() => onJumpTo(annotation)}
             className="p-1 text-[#78716C] hover:text-[#18181B] rounded hover:bg-[#EFEAE1]"
             title="Jump to location"
+            aria-label="Jump to annotation location"
           >
             <CornerDownRight className="w-3.5 h-3.5" />
           </button>
           {onDelete && (
             <button
+              type="button"
               onClick={() => onDelete(annotation.id)}
               className="p-1 text-[#78716C] hover:text-rose-600 rounded hover:bg-[#EFEAE1]"
               title="Delete annotation"
+              aria-label="Delete annotation"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -45,12 +49,15 @@ export const AnnotationItem: React.FC<AnnotationItemProps> = ({
         </div>
       </div>
 
-      <blockquote
+      <button
+        type="button"
         onClick={() => onJumpTo(annotation)}
-        className="text-xs text-[#292524] italic border-l-2 border-[#D6CEC2] hover:border-[#18181B] pl-2 my-1 line-clamp-3 cursor-pointer transition-colors font-serif"
+        className="w-full text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
       >
-        "{annotation.quote}"
-      </blockquote>
+        <blockquote className="text-xs text-[#292524] italic border-l-2 border-[#D6CEC2] hover:border-[#18181B] pl-2 my-1 line-clamp-3 transition-colors font-serif">
+          "{annotation.quote}"
+        </blockquote>
+      </button>
 
       {annotation.note && (
         <div className="flex items-start gap-1.5 text-xs text-[#57534E] font-sans bg-[#F7F3EB] p-2 rounded-md border border-[#E5DFD3]">

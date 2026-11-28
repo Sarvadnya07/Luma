@@ -56,19 +56,34 @@ fn main() {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    tracing::info!(
-        "Initializing LumaAppContext at: {}",
-        config.data_dir.display()
-    );
-
-    let context_config = LumaAppContextConfig::new(&config.data_dir);
-    let context = LumaAppContext::new(context_config);
-    let app_ctx = context.clone();
+    let env_data_dir = std::env::var_os(DATA_DIR_ENV_VAR).map(std::path::PathBuf::from);
+    let fallback_data_dir = config.data_dir;
 
     tauri::Builder::default()
-        .manage(context)
         .setup(move |app| {
-            app_ctx.spawn_event_bridge(app.handle().clone());
+            let data_dir = env_data_dir.unwrap_or_else(|| {
+                app.path()
+                    .app_data_dir()
+                    .unwrap_or(fallback_data_dir)
+            });
+
+            tracing::info!("Initializing LumaAppContext at: {}", data_dir.display());
+            let context = LumaAppContext::try_new(LumaAppContextConfig::new(&data_dir))
+                .map_err(|e| {
+                    tracing::error!(error = %e, path = %data_dir.display(), "Fatal database initialization failure");
+                    rfd::MessageDialog::new()
+                        .set_level(rfd::MessageLevel::Error)
+                        .set_title("Luma Startup Error")
+                        .set_description(format!(
+                            "Luma could not open its library database at:\n{}\n\nError: {e}",
+                            data_dir.display()
+                        ))
+                        .set_buttons(rfd::MessageButtons::Ok)
+                        .show();
+                    e
+                })?;
+            context.spawn_event_bridge(app.handle().clone());
+            app.manage(context);
             tracing::info!("{}", INIT_LOG_MESSAGE);
             Ok(())
         })

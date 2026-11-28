@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { X, Save, AlertCircle } from "lucide-react";
 import { Book } from "@luma/shared-types";
-import { Button } from "@luma/ui";
+import { Button, useModalFocusTrap } from "@luma/ui";
 
 // ------------------------------------------------------------------
 // Types
@@ -140,14 +140,18 @@ export const MetadataEditModal: React.FC<MetadataEditModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  // Auto‑focus on mount
-  useEffect(() => {
-    if (isOpen && titleInputRef.current) {
-      setTimeout(() => titleInputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
+  useModalFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    initialFocusRef: titleInputRef,
+    onClose: () => {
+      if (!saving) onClose();
+    },
+    disableEscape: saving,
+  });
 
   // Reset form when book changes or modal opens
   useEffect(() => {
@@ -162,17 +166,6 @@ export const MetadataEditModal: React.FC<MetadataEditModalProps> = ({
       setError(null);
     }
   }, [isOpen, book]);
-
-  // Escape key handler
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen && !saving) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, saving, onClose]);
 
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
@@ -222,7 +215,9 @@ export const MetadataEditModal: React.FC<MetadataEditModalProps> = ({
       aria-describedby={error ? "metadata-edit-error" : undefined}
     >
       <div
-        className={`bg-[#FAF7F2] border border-[#18181B]/20 dark:border-white/20 rounded-2xl w-full max-w-lg shadow-[0_15px_40px_rgba(0,0,0,0.22)] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150 ${className}`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`bg-[#FAF7F2] border border-[#18181B]/20 dark:border-white/20 rounded-2xl w-full max-w-lg shadow-[0_15px_40px_rgba(0,0,0,0.22)] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150 focus:outline-none ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

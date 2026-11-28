@@ -28,9 +28,10 @@ pub use repos::{
 pub use services::{
     AnnotationService, BackupManifest, BackupPreview, BackupService, BookDetailViewData,
     BookService, BookmarkService, BulkOperationResult, CollectionService, DiagnosticsReport,
-    DiagnosticsService, HealthStatus, ImportService, LibraryService, MaintenanceResult,
-    MaintenanceService, OpenDocumentResult, ReaderService, ReadingProgressService, SearchService,
-    SettingsService, SubsystemHealth, UpdateBookMetadataRequest,
+    DiagnosticsService, HealthStatus, ImportService, KnowledgeService, LibraryService,
+    MaintenanceResult, MaintenanceService, OpenDocumentResult, ReaderService,
+    ReadingProgressService, SearchService, SettingsService, SubsystemHealth,
+    UpdateBookMetadataRequest,
 };
 
 #[cfg(test)]

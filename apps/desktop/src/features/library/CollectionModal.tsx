@@ -1,7 +1,7 @@
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, FolderPlus, AlertCircle } from "lucide-react";
-import { Button } from "@luma/ui";
+import { Button, useModalFocusTrap } from "@luma/ui";
 
 // ------------------------------------------------------------------
 // Types
@@ -73,25 +73,18 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  // Auto-focus when modal opens
-  useEffect(() => {
-    if (isOpen && nameInputRef.current) {
-      setTimeout(() => nameInputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
-
-  // Handle Escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  useModalFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    initialFocusRef: nameInputRef,
+    onClose: () => {
+      if (!loading) onClose();
+    },
+    disableEscape: loading,
+  });
 
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
@@ -134,7 +127,9 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({
       className={`fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 ${overlayClassName}`}
     >
       <div
-        className={`bg-[#FAF7F2] border border-[#E5DFD3] rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 ${className}`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`bg-[#FAF7F2] border border-[#E5DFD3] rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 focus:outline-none ${className}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="collection-modal-title"

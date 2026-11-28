@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { BookOpen } from "lucide-react";
 import { useReaderStore } from "../../state/readerContext";
+import { sanitizeHtml } from "../../lib/sanitizeHtml";
 
 export const EInkReaderView: React.FC = () => {
   const currentBook = useReaderStore((s) => s.currentBook);
@@ -21,6 +22,11 @@ export const EInkReaderView: React.FC = () => {
   const total = documentData?.total_pages_or_spines || 1;
   const currentPos = isPdf ? currentPdfPage : currentSpineIndex + 1;
   const progressPercent = Math.min(100, Math.max(0, Math.round((currentPos / total) * 100)));
+
+  const sanitizedChapterHtml = useMemo(
+    () => (currentChapter?.html_content ? sanitizeHtml(currentChapter.html_content) : ""),
+    [currentChapter?.html_content]
+  );
 
   return (
     <div className="w-full h-full bg-[#FFFFFF] text-[#000000] flex flex-col justify-between p-6 select-text font-serif">
@@ -88,7 +94,7 @@ export const EInkReaderView: React.FC = () => {
             )
           ) : currentChapter?.html_content ? (
             <div
-              dangerouslySetInnerHTML={{ __html: currentChapter.html_content }}
+              dangerouslySetInnerHTML={{ __html: sanitizedChapterHtml }}
               className="leading-relaxed"
             />
           ) : (

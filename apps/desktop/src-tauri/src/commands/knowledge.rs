@@ -6,9 +6,6 @@ use luma_core::models::knowledge::{
     Flashcard, Note, ResearchDraft, ResearchEvidence, ResearchProject, ResearchQuestion,
     StudyReview,
 };
-use luma_storage::repos::{
-    FlashcardRepository, NoteRepository, ResearchRepository, StudyReviewRepository,
-};
 
 use crate::context::LumaAppContext;
 
@@ -20,10 +17,9 @@ use crate::context::LumaAppContext;
 #[tauri::command]
 pub fn list_notes(ctx: State<'_, LumaAppContext>) -> Result<Vec<Note>, BackendError> {
     debug!("Listing notes");
-    let repo = NoteRepository::new(ctx.db.clone());
-    repo.list_all().map_err(|e| {
+    ctx.knowledge_service.list_notes().map_err(|e| {
         error!(error = %e, "Failed to list notes");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })
 }
 
@@ -31,10 +27,9 @@ pub fn list_notes(ctx: State<'_, LumaAppContext>) -> Result<Vec<Note>, BackendEr
 #[tauri::command]
 pub fn create_note(ctx: State<'_, LumaAppContext>, note: Note) -> Result<Note, BackendError> {
     debug!(?note, "Creating note");
-    let repo = NoteRepository::new(ctx.db.clone());
-    repo.insert(&note).map_err(|e| {
+    ctx.knowledge_service.save_note(&note).map_err(|e| {
         error!(error = %e, "Failed to insert note");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })?;
     info!(note_id = %note.id, "Note created successfully");
     Ok(note)
@@ -44,10 +39,9 @@ pub fn create_note(ctx: State<'_, LumaAppContext>, note: Note) -> Result<Note, B
 #[tauri::command]
 pub fn update_note(ctx: State<'_, LumaAppContext>, note: Note) -> Result<Note, BackendError> {
     debug!(?note, "Updating note");
-    let repo = NoteRepository::new(ctx.db.clone());
-    repo.insert(&note).map_err(|e| {
+    ctx.knowledge_service.save_note(&note).map_err(|e| {
         error!(error = %e, "Failed to update note");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })?;
     info!(note_id = %note.id, "Note updated successfully");
     Ok(note)
@@ -57,10 +51,9 @@ pub fn update_note(ctx: State<'_, LumaAppContext>, note: Note) -> Result<Note, B
 #[tauri::command]
 pub fn delete_note(ctx: State<'_, LumaAppContext>, id: String) -> Result<(), BackendError> {
     debug!(note_id = %id, "Deleting note");
-    let repo = NoteRepository::new(ctx.db.clone());
-    repo.delete(&id).map_err(|e| {
+    ctx.knowledge_service.delete_note(&id).map_err(|e| {
         error!(error = %e, "Failed to delete note");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })?;
     info!(note_id = %id, "Note deleted successfully");
     Ok(())
@@ -74,10 +67,9 @@ pub fn delete_note(ctx: State<'_, LumaAppContext>, id: String) -> Result<(), Bac
 #[tauri::command]
 pub fn list_flashcards(ctx: State<'_, LumaAppContext>) -> Result<Vec<Flashcard>, BackendError> {
     debug!("Listing flashcards");
-    let repo = FlashcardRepository::new(ctx.db.clone());
-    repo.list_all().map_err(|e| {
+    ctx.knowledge_service.list_flashcards().map_err(|e| {
         error!(error = %e, "Failed to list flashcards");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })
 }
 
@@ -88,11 +80,12 @@ pub fn create_flashcard(
     flashcard: Flashcard,
 ) -> Result<Flashcard, BackendError> {
     debug!(?flashcard, "Creating flashcard");
-    let repo = FlashcardRepository::new(ctx.db.clone());
-    repo.insert(&flashcard).map_err(|e| {
-        error!(error = %e, "Failed to insert flashcard");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .create_flashcard(&flashcard)
+        .map_err(|e| {
+            error!(error = %e, "Failed to insert flashcard");
+            BackendError::from(e)
+        })?;
     info!(card_id = %flashcard.id, "Flashcard created successfully");
     Ok(flashcard)
 }
@@ -104,11 +97,12 @@ pub fn record_study_review(
     review: StudyReview,
 ) -> Result<StudyReview, BackendError> {
     debug!(?review, "Recording study review");
-    let repo = StudyReviewRepository::new(ctx.db.clone());
-    repo.insert(&review).map_err(|e| {
-        error!(error = %e, "Failed to insert study review");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .record_study_review(&review)
+        .map_err(|e| {
+            error!(error = %e, "Failed to insert study review");
+            BackendError::from(e)
+        })?;
     info!(review_id = %review.id, "Study review recorded successfully");
     Ok(review)
 }
@@ -117,10 +111,9 @@ pub fn record_study_review(
 #[tauri::command]
 pub fn delete_flashcard(ctx: State<'_, LumaAppContext>, id: String) -> Result<(), BackendError> {
     debug!(card_id = %id, "Deleting flashcard");
-    let repo = FlashcardRepository::new(ctx.db.clone());
-    repo.delete(&id).map_err(|e| {
+    ctx.knowledge_service.delete_flashcard(&id).map_err(|e| {
         error!(error = %e, "Failed to delete flashcard");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })?;
     info!(card_id = %id, "Flashcard deleted successfully");
     Ok(())
@@ -136,10 +129,9 @@ pub fn list_research_projects(
     ctx: State<'_, LumaAppContext>,
 ) -> Result<Vec<ResearchProject>, BackendError> {
     debug!("Listing research projects");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.list_projects().map_err(|e| {
+    ctx.knowledge_service.list_research_projects().map_err(|e| {
         error!(error = %e, "Failed to list research projects");
-        BackendError::storage(e.to_string())
+        BackendError::from(e)
     })
 }
 
@@ -150,11 +142,12 @@ pub fn create_research_project(
     project: ResearchProject,
 ) -> Result<ResearchProject, BackendError> {
     debug!(?project, "Creating research project");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.insert_project(&project).map_err(|e| {
-        error!(error = %e, "Failed to insert research project");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .create_research_project(&project)
+        .map_err(|e| {
+            error!(error = %e, "Failed to insert research project");
+            BackendError::from(e)
+        })?;
     info!(project_id = %project.id, "Research project created successfully");
     Ok(project)
 }
@@ -166,11 +159,12 @@ pub fn delete_research_project(
     id: String,
 ) -> Result<(), BackendError> {
     debug!(project_id = %id, "Deleting research project");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.delete_project(&id).map_err(|e| {
-        error!(error = %e, "Failed to delete research project");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .delete_research_project(&id)
+        .map_err(|e| {
+            error!(error = %e, "Failed to delete research project");
+            BackendError::from(e)
+        })?;
     info!(project_id = %id, "Research project deleted successfully");
     Ok(())
 }
@@ -182,11 +176,12 @@ pub fn list_research_questions(
     project_id: String,
 ) -> Result<Vec<ResearchQuestion>, BackendError> {
     debug!(project_id = %project_id, "Listing research questions");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.list_questions_by_project(&project_id).map_err(|e| {
-        error!(error = %e, "Failed to list research questions");
-        BackendError::storage(e.to_string())
-    })
+    ctx.knowledge_service
+        .list_research_questions(&project_id)
+        .map_err(|e| {
+            error!(error = %e, "Failed to list research questions");
+            BackendError::from(e)
+        })
 }
 
 #[instrument(skip(ctx, question), fields(question_id = %question.id))]
@@ -196,11 +191,12 @@ pub fn create_research_question(
     question: ResearchQuestion,
 ) -> Result<ResearchQuestion, BackendError> {
     debug!(?question, "Creating research question");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.insert_question(&question).map_err(|e| {
-        error!(error = %e, "Failed to insert research question");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .create_research_question(&question)
+        .map_err(|e| {
+            error!(error = %e, "Failed to insert research question");
+            BackendError::from(e)
+        })?;
     info!(question_id = %question.id, "Research question created successfully");
     Ok(question)
 }
@@ -212,11 +208,12 @@ pub fn list_research_evidence(
     project_id: String,
 ) -> Result<Vec<ResearchEvidence>, BackendError> {
     debug!(project_id = %project_id, "Listing research evidence");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.list_evidence_by_project(&project_id).map_err(|e| {
-        error!(error = %e, "Failed to list research evidence");
-        BackendError::storage(e.to_string())
-    })
+    ctx.knowledge_service
+        .list_research_evidence(&project_id)
+        .map_err(|e| {
+            error!(error = %e, "Failed to list research evidence");
+            BackendError::from(e)
+        })
 }
 
 #[instrument(skip(ctx, evidence), fields(evidence_id = %evidence.id))]
@@ -226,11 +223,12 @@ pub fn create_research_evidence(
     evidence: ResearchEvidence,
 ) -> Result<ResearchEvidence, BackendError> {
     debug!(?evidence, "Creating research evidence");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.insert_evidence(&evidence).map_err(|e| {
-        error!(error = %e, "Failed to insert research evidence");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .create_research_evidence(&evidence)
+        .map_err(|e| {
+            error!(error = %e, "Failed to insert research evidence");
+            BackendError::from(e)
+        })?;
     info!(evidence_id = %evidence.id, "Research evidence created successfully");
     Ok(evidence)
 }
@@ -242,11 +240,12 @@ pub fn delete_research_evidence(
     id: String,
 ) -> Result<(), BackendError> {
     debug!(evidence_id = %id, "Deleting research evidence");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.delete_evidence(&id).map_err(|e| {
-        error!(error = %e, "Failed to delete research evidence");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .delete_research_evidence(&id)
+        .map_err(|e| {
+            error!(error = %e, "Failed to delete research evidence");
+            BackendError::from(e)
+        })?;
     info!(evidence_id = %id, "Research evidence deleted successfully");
     Ok(())
 }
@@ -258,11 +257,12 @@ pub fn save_research_draft(
     draft: ResearchDraft,
 ) -> Result<ResearchDraft, BackendError> {
     debug!(?draft, "Saving research draft");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.save_draft(&draft).map_err(|e| {
-        error!(error = %e, "Failed to save research draft");
-        BackendError::storage(e.to_string())
-    })?;
+    ctx.knowledge_service
+        .save_research_draft(&draft)
+        .map_err(|e| {
+            error!(error = %e, "Failed to save research draft");
+            BackendError::from(e)
+        })?;
     info!(draft_id = %draft.id, "Research draft saved successfully");
     Ok(draft)
 }
@@ -274,9 +274,10 @@ pub fn get_research_draft(
     project_id: String,
 ) -> Result<Option<ResearchDraft>, BackendError> {
     debug!(project_id = %project_id, "Getting research draft");
-    let repo = ResearchRepository::new(ctx.db.clone());
-    repo.get_draft_by_project(&project_id).map_err(|e| {
-        error!(error = %e, "Failed to get research draft");
-        BackendError::storage(e.to_string())
-    })
+    ctx.knowledge_service
+        .get_research_draft(&project_id)
+        .map_err(|e| {
+            error!(error = %e, "Failed to get research draft");
+            BackendError::from(e)
+        })
 }
