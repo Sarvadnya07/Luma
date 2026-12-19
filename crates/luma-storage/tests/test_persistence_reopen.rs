@@ -62,15 +62,15 @@ fn every_library_mutation_survives_close_and_reopen() {
         book_repo
             .restore_from_trash(&book.id)
             .expect("restore book");
-        let book_id = book.id.clone();
+        let book_id = book.id;
 
         // A second book is used for collection membership removal.
         let other = Book::new("Collection Extra", device);
         book_repo.insert(&other).expect("insert second book");
-        let other_id = other.id.clone();
+        let other_id = other.id;
 
         // Reading progress page save.
-        let progress = ReadingProgress::new(book.id.clone(), "epubcfi(/6/14!/4/2:0)", device)
+        let progress = ReadingProgress::new(book.id, "epubcfi(/6/14!/4/2:0)", device)
             .with_progress(0.42)
             .with_chapter("Chapter IV")
             .with_page_number(7)
@@ -79,14 +79,14 @@ fn every_library_mutation_survives_close_and_reopen() {
 
         // Annotation: one kept, one created and deleted.
         let kept = Annotation::new(
-            book.id.clone(),
+            book.id,
             AnnotationType::Highlight,
             "persisted quote",
             "{\"locator\":\"epubcfi(/6/14!/4/2:0)\"}",
             device,
         );
         let removed = Annotation::new(
-            book.id.clone(),
+            book.id,
             AnnotationType::Highlight,
             "deleted quote",
             "{\"locator\":\"epubcfi(/6/14!/4/4:0)\"}",
@@ -101,11 +101,11 @@ fn every_library_mutation_survives_close_and_reopen() {
             .expect("delete annotation");
 
         // Bookmark: one kept, one created and deleted.
-        let kept_bm = Bookmark::new(book.id.clone(), "epubcfi(/6/14!/4/6:0)", device)
+        let kept_bm = Bookmark::new(book.id, "epubcfi(/6/14!/4/6:0)", device)
             .with_chapter("Chapter IV")
             .with_title("Kept bookmark");
-        let removed_bm = Bookmark::new(book.id.clone(), "epubcfi(/6/14!/4/8:0)", device)
-            .with_title("Deleted bookmark");
+        let removed_bm =
+            Bookmark::new(book.id, "epubcfi(/6/14!/4/8:0)", device).with_title("Deleted bookmark");
         bookmark_repo.insert(&kept_bm).expect("insert bookmark");
         bookmark_repo
             .insert(&removed_bm)
@@ -250,7 +250,10 @@ fn every_library_mutation_survives_close_and_reopen() {
         .expect("progress survived reopen");
     assert!((progress.progress_percentage - 0.42).abs() < f32::EPSILON);
     assert_eq!(progress.current_locator, kept_locator);
-    assert_eq!(progress.current_chapter_title.as_deref(), Some("Chapter IV"));
+    assert_eq!(
+        progress.current_chapter_title.as_deref(),
+        Some("Chapter IV")
+    );
     assert_eq!(progress.current_page_number, Some(7));
 
     let annotations = annotation_repo
@@ -277,13 +280,11 @@ fn every_library_mutation_survives_close_and_reopen() {
     assert_eq!(shelf.name, "Reopen Shelf");
     assert_eq!(
         shelf.book_ids,
-        vec![book_id.clone()],
+        vec![book_id],
         "kept member present, removed member stays removed"
     );
     assert!(
-        collections
-            .iter()
-            .all(|c| c.id != deleted_collection_id),
+        collections.iter().all(|c| c.id != deleted_collection_id),
         "deleted collection stayed deleted"
     );
     assert!(
