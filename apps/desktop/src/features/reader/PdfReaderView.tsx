@@ -420,6 +420,7 @@ export const PdfReaderView: React.FC = () => {
               disabled={leftPageNum <= 1}
               onClick={() => loadPdfPage(Math.max(1, isDualSpread ? leftPageNum - 2 : currentPdfPage - 1))}
               className="p-1 hover:text-[#18181B] dark:hover:text-[#F5F1EA] text-[#78716C] dark:text-[#A1A1AA] rounded hover:bg-[#EFEAE1] dark:hover:bg-[#27272A] disabled:opacity-30"
+              aria-label="Previous Page"
               title="Previous Page (ArrowLeft)"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -431,6 +432,7 @@ export const PdfReaderView: React.FC = () => {
               disabled={isDualSpread ? rightPageNum >= totalPages : currentPdfPage >= totalPages}
               onClick={() => loadPdfPage(Math.min(totalPages, isDualSpread ? leftPageNum + 2 : currentPdfPage + 1))}
               className="p-1 hover:text-[#18181B] dark:hover:text-[#F5F1EA] text-[#78716C] dark:text-[#A1A1AA] rounded hover:bg-[#EFEAE1] dark:hover:bg-[#27272A] disabled:opacity-30"
+              aria-label="Next Page"
               title="Next Page (ArrowRight)"
             >
               <ChevronRight className="w-4 h-4" />
@@ -441,6 +443,7 @@ export const PdfReaderView: React.FC = () => {
             <button
               onClick={() => setZoom((z) => Math.max(60, z - 10))}
               className="p-1 hover:text-[#18181B] dark:hover:text-[#F5F1EA] rounded hover:bg-[#EFEAE1] dark:hover:bg-[#27272A]"
+              aria-label="Zoom Out"
               title="Zoom Out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -449,6 +452,7 @@ export const PdfReaderView: React.FC = () => {
             <button
               onClick={() => setZoom((z) => Math.min(180, z + 10))}
               className="p-1 hover:text-[#18181B] dark:hover:text-[#F5F1EA] rounded hover:bg-[#EFEAE1] dark:hover:bg-[#27272A]"
+              aria-label="Zoom In"
               title="Zoom In"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -461,6 +465,8 @@ export const PdfReaderView: React.FC = () => {
                   ? "bg-[#E4DED3] dark:bg-[#27272A] text-[#18181B] dark:text-[#F5F1EA]"
                   : "text-[#78716C] dark:text-[#A1A1AA] hover:bg-[#EFEAE1] dark:hover:bg-[#27272A] hover:text-[#18181B] dark:hover:text-[#F5F1EA]"
               }`}
+              aria-label="Toggle Dual Spread Mode"
+              aria-pressed={isDualSpread}
               title="Toggle Dual Spread Mode"
             >
               <Layout className="w-3.5 h-3.5" />

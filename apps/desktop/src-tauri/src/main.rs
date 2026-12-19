@@ -113,6 +113,8 @@ fn main() {
             commands::list_collections,
             commands::create_collection,
             commands::add_books_to_collection,
+            commands::remove_book_from_collection,
+            commands::delete_collection,
             commands::list_tags,
             commands::add_tag_to_book,
             commands::remove_tag_from_book,

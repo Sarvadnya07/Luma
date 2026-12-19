@@ -11,6 +11,7 @@ import {
   Archive,
   Trash2,
   Plus,
+  X,
   Compass,
   FileText,
   HelpCircle,
@@ -80,6 +81,7 @@ export interface LibrarySidebarProps {
   onSelectCollection?: (id: string | null) => void;
   onSelectTag?: (id: string | null) => void;
   onCreateCollection?: () => void;
+  onDeleteCollection?: (collectionId: string) => void;
   onImportClick?: () => void;
   onOpenSettings?: () => void;
   isDarkMode?: boolean;
@@ -167,6 +169,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   onSelectCollection,
   onSelectTag,
   onCreateCollection,
+  onDeleteCollection,
   onImportClick,
   onOpenSettings,
   isDarkMode = false,
@@ -232,7 +235,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
 
   // Render sub‑items for collections or tags when the section is active
   const renderSubItemsContent = () => {
-    if (currentSection === "collections" && collections.length > 0) {
+    if (currentSection === "collections") {
       if (renderSubItems) {
         return renderSubItems({
           type: "collections",
@@ -244,17 +247,28 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
       return (
         <div className="mt-1 ml-7 space-y-0.5">
           {collections.map((coll) => (
-            <button
-              key={coll.id}
-              onClick={() => handleSelectCollection(coll.id)}
-              className={`w-full text-left px-2 py-1 rounded text-xs transition-colors ${
-                selectedCollectionId === coll.id
-                  ? "bg-[#D6CEC2] text-[#1C1917] font-medium"
-                  : "text-[#57534E] hover:text-[#1C1917] hover:bg-[#EBE5DB]"
-              }`}
-            >
-              {coll.name}
-            </button>
+            <div key={coll.id} className="group flex items-center gap-1">
+              <button
+                onClick={() => handleSelectCollection(coll.id)}
+                className={`min-w-0 flex-1 text-left px-2 py-1 rounded text-xs transition-colors ${
+                  selectedCollectionId === coll.id
+                    ? "bg-[#D6CEC2] text-[#1C1917] font-medium"
+                    : "text-[#57534E] hover:text-[#1C1917] hover:bg-[#EBE5DB]"
+                }`}
+              >
+                <span className="truncate">{coll.name}</span>
+              </button>
+              {onDeleteCollection && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteCollection(coll.id)}
+                  aria-label={`Delete collection ${coll.name}`}
+                  className="rounded p-0.5 text-[#8C8275] opacity-0 transition-opacity hover:text-rose-600 group-hover:opacity-100 focus:opacity-100"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           ))}
           <button
             onClick={() => onCreateCollection?.()}

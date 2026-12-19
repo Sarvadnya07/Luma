@@ -157,8 +157,10 @@ pub async fn restore_book(
 pub async fn delete_book_permanently(
     ctx: State<'_, LumaAppContext>,
     book_id: String,
-    _delete_files: bool, // Kept for compatibility; may be used in future
+    delete_files: bool,
 ) -> Result<(), BackendError> {
+    // Reserved: file deletion is handled by the import/maintenance pipeline.
+    let _ = delete_files;
     let parsed_id = parse_book_id(&book_id)?;
     debug!(?parsed_id, "Permanently deleting book");
 

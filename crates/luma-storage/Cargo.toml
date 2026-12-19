@@ -26,6 +26,7 @@ async-trait = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3.12"
+rusqlite = { workspace = true }
 anyhow = "1.0"
 serde_json = "1.0"
 env_logger = "0.10"

@@ -18,6 +18,7 @@ import {
   Bookmark,
   TocItem,
   ReadingStatus,
+  LibraryState,
   BackupManifest,
   BackupPreview,
   BackupRecord,
@@ -45,14 +46,226 @@ import {
 import {
   mockBooks,
   mockAnnotations,
+  buildMockPdfBytes,
+  buildMockChapterHtml,
   mockBookmarks,
   mockCollections,
   mockTags,
+  mockBookTagIds,
   mockSettings,
   BOOK_AUTHORS_MAP,
   GATSBY_CHAPTER_3_HTML,
   MEDITATIONS_BOOK_2_HTML,
 } from "./mockData";
+
+// ============================================================================
+// Mock CBZ fixture
+// ============================================================================
+
+/** Mock books whose primary file is not reflowable EPUB. */
+const MOCK_BOOK_FORMATS: Record<string, "epub" | "pdf" | "cbz"> = {
+  book_design_everyday: "pdf",
+  book_clockwork_garden: "cbz",
+  book_clockwork_garden_deflated: "cbz",
+};
+
+export function mockBookFormat(bookId: string): "epub" | "pdf" | "cbz" {
+  return MOCK_BOOK_FORMATS[bookId] ?? "epub";
+}
+
+const CBZ_FIXTURES: Record<string, string> = {
+  book_clockwork_garden: "fixtures/mini-comic.cbz",
+  book_clockwork_garden_deflated: "fixtures/mini-comic-deflate.cbz",
+};
+const DEFAULT_CBZ_FIXTURE = "fixtures/mini-comic.cbz";
+const cbzPagesCache = new Map<string, Promise<Uint8Array[]>>();
+
+export interface ZipEntry {
+  name: string;
+  method: number;
+  data: Uint8Array;
+}
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function zipCrc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** A ZIP method-8 payload is normally raw deflate, but some writers wrap it in zlib. */
+function looksLikeZlibStream(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 2 &&
+    (bytes[0]! & 0x0f) === 8 &&
+    ((((bytes[0]! << 8) | bytes[1]!) % 31) === 0)
+  );
+}
+
+async function inflateEntry(bytes: Uint8Array, format: "deflate-raw" | "deflate"): Promise<Uint8Array> {
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("This environment has no DecompressionStream, so deflated ZIP entries cannot be read.");
+  }
+  const payload = bytes.slice();
+  const stream = new Blob([payload.buffer as ArrayBuffer])
+    .stream()
+    .pipeThrough(new DecompressionStream(format));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function inflateDeflateEntry(bytes: Uint8Array, name: string): Promise<Uint8Array> {
+  const first = looksLikeZlibStream(bytes) ? "deflate" : "deflate-raw";
+  try {
+    return await inflateEntry(bytes, first);
+  } catch {
+    try {
+      return await inflateEntry(bytes, first === "deflate" ? "deflate-raw" : "deflate");
+    } catch (error) {
+      throw new Error(`Unable to inflate ZIP entry "${name}": ${(error as Error).message}`, {
+        cause: error,
+      });
+    }
+  }
+}
+
+/**
+ * Reads every entry of a ZIP archive (stored and deflate), verifying the sizes
+ * and CRC recorded in the archive. Unsupported compression methods fail loudly
+ * instead of returning bytes that are not the entry's payload.
+ */
+export async function readZipEntries(bytes: Uint8Array): Promise<ZipEntry[]> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  const scanLimit = Math.max(0, bytes.length - 22 - 0xffff);
+  for (let i = bytes.length - 22; i >= scanLimit; i -= 1) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new Error("Not a ZIP archive: end-of-central-directory record not found.");
+  }
+
+  const count = view.getUint16(eocd + 10, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  const centralOffset = view.getUint32(eocd + 16, true);
+  if (count === 0xffff || centralOffset === 0xffffffff || centralSize === 0xffffffff) {
+    throw new Error("Zip64 archives are not supported by the mock CBZ reader.");
+  }
+
+  let offset = centralOffset;
+  const entries: ZipEntry[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) {
+      throw new Error(`Corrupt ZIP archive: central directory entry ${i} is missing or truncated.`);
+    }
+
+    const flags = view.getUint16(offset + 8, true);
+    const method = view.getUint16(offset + 10, true);
+    const expectedCrc = view.getUint32(offset + 16, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const uncompressedSize = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    const localOffset = view.getUint32(offset + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
+
+    if (flags & 0x1) {
+      throw new Error(`Encrypted ZIP entry "${name}" is not supported.`);
+    }
+    if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error(`Corrupt ZIP archive: local header for "${name}" is missing or truncated.`);
+    }
+
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > bytes.length) {
+      throw new Error(`Corrupt ZIP archive: payload for "${name}" runs past the end of the file.`);
+    }
+    const raw = bytes.subarray(dataStart, dataEnd);
+
+    let data: Uint8Array;
+    if (method === 0) {
+      data = raw.slice();
+    } else if (method === 8) {
+      data = await inflateDeflateEntry(raw, name);
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${method} for entry "${name}".`);
+    }
+
+    if (data.length !== uncompressedSize) {
+      throw new Error(
+        `ZIP size mismatch for "${name}": header says ${uncompressedSize} bytes, inflated ${data.length}.`
+      );
+    }
+    const actualCrc = zipCrc32(data);
+    if (actualCrc !== expectedCrc) {
+      throw new Error(
+        `ZIP CRC mismatch for "${name}": header says ${expectedCrc.toString(16)}, computed ${actualCrc.toString(16)}.`
+      );
+    }
+
+    entries.push({ name, method, data });
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+
+  return entries;
+}
+
+function loadCbzPages(bookId: string): Promise<Uint8Array[]> {
+  const fixture = CBZ_FIXTURES[bookId] ?? DEFAULT_CBZ_FIXTURE;
+  const cached = cbzPagesCache.get(fixture);
+  if (cached) return cached;
+
+  const base = typeof document !== "undefined" ? document.baseURI : "http://localhost/";
+  const pagesPromise = fetch(new URL(fixture, base))
+    .then((response) => {
+      if (!response.ok) throw new Error(`CBZ fixture request failed: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then(async (buffer) => {
+      const entries = await readZipEntries(new Uint8Array(buffer));
+      return entries
+        .filter((entry) => /\.(png|jpe?g|webp|gif)$/i.test(entry.name))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((entry) => entry.data);
+    })
+    .catch((error) => {
+      cbzPagesCache.delete(fixture);
+      console.error(`[LumaApi mock] Unable to read CBZ fixture ${fixture}:`, error);
+      throw error;
+    });
+
+  cbzPagesCache.set(fixture, pagesPromise);
+  return pagesPromise;
+}
+
+async function loadCbzPage(bookId: string, pageNumber: number): Promise<Uint8Array> {
+  const pages = await loadCbzPages(bookId);
+  const page = pages[pageNumber - 1];
+  if (!page) {
+    throw new Error(`CBZ page ${pageNumber} is outside the archive's ${pages.length} page(s).`);
+  }
+  return page;
+}
 
 // ============================================================================
 // 1. Types & Configuration
@@ -81,6 +294,8 @@ export interface MockDataProvider {
   settings: Record<string, unknown>;
   authorMap: Record<string, string>;
   chapterHtml: Record<string, string>;
+  bookOverrides?: Record<string, MockBookOverride>;
+  bookTags?: Record<string, string[]>;
 }
 
 export interface LumaTransport {
@@ -129,6 +344,57 @@ export const isTauri = (): boolean =>
 // 3. Mock Data Store
 // ============================================================================
 
+/**
+ * Browser-safe persistence for the mock path only. The Tauri path persists to
+ * SQLite through IPC and never touches these keys.
+ */
+const MOCK_STORAGE_KEYS = {
+  annotations: "luma_mock_annotations_v1",
+  bookmarks: "luma_mock_bookmarks_v1",
+  readingProgress: "luma_mock_reading_progress_v1",
+  importedBooks: "luma_mock_imported_books_v1",
+  libraryOverrides: "luma_mock_library_overrides_v1",
+  collections: "luma_mock_collections_v1",
+  tags: "luma_mock_tags_v1",
+  bookTags: "luma_mock_book_tags_v1",
+} as const;
+
+/** Persisted per-book mutations (reading status, archive/trash state). */
+interface MockBookOverride {
+  reading_status?: ReadingStatus;
+  library_state?: LibraryState;
+  trashed_at?: string | null;
+}
+
+function readMockStorage<T>(key: string): T | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeMockStorage(key: string, value: unknown): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage quota or privacy mode: in-memory mock state still works.
+  }
+}
+
+/** Keeps the first occurrence of each id (persisted entries win over defaults). */
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
 export class MockDataStore implements MockDataProvider {
   public books: Book[];
   public collections: Collection[];
@@ -138,13 +404,39 @@ export class MockDataStore implements MockDataProvider {
   public settings: Record<string, unknown>;
   public authorMap: Record<string, string>;
   public chapterHtml: Record<string, string>;
+  public readingProgress: Record<string, ReadingProgress>;
+  public bookOverrides: Record<string, MockBookOverride>;
+  public bookTags: Record<string, string[]>;
 
   constructor(initialData?: Partial<MockDataProvider>) {
-    this.books = initialData?.books ?? [...mockBooks];
-    this.collections = initialData?.collections ?? [...mockCollections];
-    this.tags = initialData?.tags ?? [...mockTags];
-    this.annotations = initialData?.annotations ?? [...mockAnnotations];
-    this.bookmarks = initialData?.bookmarks ?? [...mockBookmarks];
+    const persistedAnnotations =
+      initialData?.annotations ?? readMockStorage<Annotation[]>(MOCK_STORAGE_KEYS.annotations) ?? [];
+    const persistedBookmarks =
+      initialData?.bookmarks ?? readMockStorage<Bookmark[]>(MOCK_STORAGE_KEYS.bookmarks) ?? [];
+    const persistedBooks =
+      initialData?.books ?? readMockStorage<Book[]>(MOCK_STORAGE_KEYS.importedBooks) ?? [];
+
+    this.bookOverrides =
+      initialData?.bookOverrides ??
+      readMockStorage<Record<string, MockBookOverride>>(MOCK_STORAGE_KEYS.libraryOverrides) ??
+      {};
+    this.books = dedupeById([...persistedBooks, ...mockBooks]).map((book) =>
+      this.bookOverrides[book.id] ? { ...book, ...this.bookOverrides[book.id] } : book
+    );
+    this.collections =
+      initialData?.collections ??
+      readMockStorage<Collection[]>(MOCK_STORAGE_KEYS.collections) ??
+      [...mockCollections];
+    this.tags =
+      initialData?.tags ?? readMockStorage<Tag[]>(MOCK_STORAGE_KEYS.tags) ?? [...mockTags];
+    this.bookTags =
+      initialData?.bookTags ??
+      readMockStorage<Record<string, string[]>>(MOCK_STORAGE_KEYS.bookTags) ??
+      { ...mockBookTagIds };
+    this.annotations = dedupeById([...persistedAnnotations, ...mockAnnotations]);
+    this.bookmarks = dedupeById([...persistedBookmarks, ...mockBookmarks]);
+    this.readingProgress =
+      readMockStorage<Record<string, ReadingProgress>>(MOCK_STORAGE_KEYS.readingProgress) ?? {};
     this.settings = initialData?.settings ?? { ...mockSettings };
     this.authorMap = initialData?.authorMap ?? { ...BOOK_AUTHORS_MAP };
     this.chapterHtml = initialData?.chapterHtml ?? {
@@ -163,12 +455,16 @@ export class LumaApiClient {
     useMock: boolean;
     invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
     transport?: LumaTransport;
-    mockData: MockDataProvider;
     logger: Logger;
     defaultLabels: Required<DefaultLabels>;
   };
   private logger: Logger;
-  private mockStore: MockDataStore;
+  private mockStoreProvider: MockDataStore | null;
+
+  /** Created on first use so the real Tauri path never touches mock localStorage. */
+  private get mockStore(): MockDataStore {
+    return (this.mockStoreProvider ??= new MockDataStore());
+  }
 
   constructor(config: LumaApiConfig = {}) {
     const defaultLabels: DefaultLabels = {
@@ -178,7 +474,7 @@ export class LumaApiClient {
       availableLabel: "Available",
     };
 
-    const mockStore = (config.mockData as MockDataStore) ?? new MockDataStore();
+    this.mockStoreProvider = (config.mockData as MockDataStore) ?? null;
     const logger = config.logger ?? new ConsoleLogger();
 
     const defaultInvoke = async <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
@@ -190,7 +486,6 @@ export class LumaApiClient {
       useMock: config.useMock ?? !isTauri(),
       invoke: config.invoke ?? defaultInvoke,
       transport: config.transport,
-      mockData: mockStore,
       logger,
       defaultLabels: {
           unknownAuthor: config.defaultLabels?.unknownAuthor ?? defaultLabels.unknownAuthor!,
@@ -201,7 +496,6 @@ export class LumaApiClient {
     };
 
     this.logger = logger;
-    this.mockStore = mockStore;
   }
 
   private isMock(): boolean {
@@ -245,6 +539,24 @@ export class LumaApiClient {
           const q = filter.search_query.toLowerCase();
           res = res.filter((b) => b.title.toLowerCase().includes(q) || (b.description && b.description.toLowerCase().includes(q)));
         }
+        if (filter?.collection_id) {
+          const collection = this.mockStore.collections.find((c) => c.id === filter.collection_id);
+          res = collection ? res.filter((b) => collection.book_ids.includes(b.id)) : [];
+        }
+        if (filter?.tag_id) {
+          const tagId = filter.tag_id;
+          res = res.filter((b) => (this.mockStore.bookTags[b.id] ?? []).includes(tagId));
+        }
+        if (filter?.format) {
+          const targetFormat = filter.format.toLowerCase();
+          res = res.filter((b) => {
+            const fmt =
+              this.mockBookFormats.get(b.id) ??
+              (b as { primary_format?: string }).primary_format ??
+              "epub";
+            return fmt.toLowerCase() === targetFormat;
+          });
+        }
         return res;
       }
     );
@@ -270,6 +582,7 @@ export class LumaApiClient {
         if (!book) return null;
 
         const authorName = this.mockStore.authorMap[book.id] || this.config.defaultLabels.unknownAuthor || "Unknown Author";
+        const fmt = this.mockBookFormats.get(book.id) ?? (book.id === "book_design_everyday" ? "pdf" : "epub");
 
         return {
           book,
@@ -277,11 +590,11 @@ export class LumaApiClient {
             {
               id: book.primary_file_id ?? "file_01",
               book_id: book.id,
-              original_filename: `${book.title.replace(/\s+/g, "_")}.epub`,
-              relative_path: `library/${book.title.replace(/\s+/g, "_")}.epub`,
-              canonical_path: `/Users/luma/Documents/${book.title}.epub`,
-              format: book.id === "book_design_everyday" ? "pdf" : "epub",
-              mime_type: book.id === "book_design_everyday" ? "application/pdf" : "application/epub+zip",
+              original_filename: `${book.title.replace(/\s+/g, "_")}.${fmt}`,
+              relative_path: `library/${book.title.replace(/\s+/g, "_")}.${fmt}`,
+              canonical_path: `/Users/luma/Documents/${book.title}.${fmt}`,
+              format: fmt as BookDetailViewData["files"][number]["format"],
+              mime_type: fmt === "pdf" ? "application/pdf" : "application/epub+zip",
               file_size_bytes: 4829104,
               sha256_hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
               imported_at: book.sync.created_at,
@@ -296,18 +609,9 @@ export class LumaApiClient {
             },
           ],
           series: book.series_id ? { id: book.series_id, title: "Foundation", sync: { version: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), device_id: "dev_01", is_deleted: false } } : null,
-          tags: this.mockStore.tags,
+          tags: this.mockStore.tags.filter((t) => (this.mockStore.bookTags[book.id] ?? []).includes(t.id)),
           collections: this.mockStore.collections.filter((c) => c.book_ids.includes(bookId)),
-          reading_progress: {
-            book_id: book.id,
-            progress_percentage: book.id === "book_arch_stillness" ? 0.75 : book.id === "book_great_gatsby" ? 0.66 : book.id === "book_meditations" ? 0.15 : book.id === "book_foundation" ? 1.0 : book.id === "book_design_everyday" ? 0.12 : 0,
-            current_locator: "epubcfi(/6/4[chapter-1]!/4/2/10)",
-            current_chapter_title: book.id === "book_meditations" ? "Book Two" : book.id === "book_great_gatsby" ? "Chapter III" : "Chapter 1",
-            current_page_number: 1,
-            total_pages: 12,
-            last_read_at: new Date().toISOString(),
-            sync: { version: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), device_id: "dev_01", is_deleted: false },
-          },
+          reading_progress: this.mockStore.readingProgress[book.id] ?? null,
         };
       }
     );
@@ -374,18 +678,30 @@ export class LumaApiClient {
           ];
         }
 
-        const isPdf = book.id === "book_design_everyday";
+        const format = mockBookFormat(book.id);
+        const isPdf = format === "pdf";
+        const isCbz = format === "cbz";
+        if (isCbz) {
+          toc = [
+            { title: "Page 1", locator: "page=1", play_order: 1, children: [] },
+            { title: "Page 2", locator: "page=2", play_order: 2, children: [] },
+          ];
+        }
 
         return {
           book,
           file: {
             id: book.primary_file_id ?? "file_01",
             book_id: book.id,
-            original_filename: `${book.title}.epub`,
-            relative_path: `library/${book.title}.epub`,
-            canonical_path: `/Users/luma/${book.title}.epub`,
-            format: isPdf ? "pdf" : "epub",
-            mime_type: isPdf ? "application/pdf" : "application/epub+zip",
+            original_filename: `${book.title}.${format}`,
+            relative_path: `library/${book.title}.${format}`,
+            canonical_path: `/Users/luma/${book.title}.${format}`,
+            format,
+            mime_type: isPdf
+              ? "application/pdf"
+              : isCbz
+              ? "application/vnd.comicbook+zip"
+              : "application/epub+zip",
             file_size_bytes: 3429104,
             sha256_hash: "mocksha256",
             imported_at: new Date().toISOString(),
@@ -398,20 +714,20 @@ export class LumaApiClient {
             publisher: book.publisher || "Publisher",
             description: book.description,
             isbn: book.isbn,
-            format: isPdf ? "pdf" : "epub",
+            format,
             total_pages_or_spines: toc.length,
           },
           toc,
           total_pages_or_spines: toc.length,
           capabilities: {
-            supports_reflow: !isPdf,
-            supports_fixed_layout: isPdf,
-            supports_cfi: !isPdf,
-            supports_page_coordinates: isPdf,
-            supports_embedded_fonts: true,
-            supports_text_extraction: true,
+            supports_reflow: !isPdf && !isCbz,
+            supports_fixed_layout: isPdf || isCbz,
+            supports_cfi: !isPdf && !isCbz,
+            supports_page_coordinates: isPdf || isCbz,
+            supports_embedded_fonts: !isCbz,
+            supports_text_extraction: !isCbz,
           },
-          initial_progress: {
+          initial_progress: this.mockStore.readingProgress[book.id] ?? {
             book_id: book.id,
             progress_percentage: book.id === "book_great_gatsby" ? 0.66 : book.id === "book_meditations" ? 0.15 : 0.75,
             current_locator: book.id === "book_meditations" ? "epubcfi(/6/4!/4/6:0)" : "epubcfi(/6/6!/4/1:0)",
@@ -433,35 +749,53 @@ export class LumaApiClient {
       "get_reader_chapter",
       { bookId, spineIndex },
       () => {
+        const roman = ["I", "II", "III", "IV", "V"][spineIndex] || String(spineIndex + 1);
+
         if (bookId === "book_great_gatsby") {
+          const chapterTitle = `Chapter ${roman}`;
           return {
             spine_index: spineIndex,
             id: `gatsby_ch_${spineIndex + 1}`,
-            title: `Chapter ${["I", "II", "III", "IV", "V"][spineIndex] || spineIndex + 1}`,
+            title: chapterTitle,
             href: `text/ch${spineIndex + 1}.xhtml`,
-            html_content: this.mockStore.chapterHtml.gatsby || GATSBY_CHAPTER_3_HTML,
+            html_content:
+              spineIndex === 2
+                ? this.mockStore.chapterHtml.gatsby || GATSBY_CHAPTER_3_HTML
+                : buildMockChapterHtml("The Great Gatsby", "F. Scott Fitzgerald", chapterTitle.toUpperCase()),
             text_content: "Chapter III. There was music from my neighbor's house through the summer nights. In his blue gardens men and girls came and went like moths among the whisperings and the champagne and the stars.",
           };
         }
 
         if (bookId === "book_meditations") {
+          const bookTitle = `Book ${
+            ["One", "Two", "Three", "Four", "Five"][spineIndex] || spineIndex + 1
+          }`;
           return {
             spine_index: spineIndex,
             id: `meditations_book_${spineIndex + 1}`,
-            title: `Book ${["One", "Two", "Three", "Four", "Five"][spineIndex] || spineIndex + 1}`,
+            title: bookTitle,
             href: `text/book${spineIndex + 1}.xhtml`,
-            html_content: this.mockStore.chapterHtml.meditations || MEDITATIONS_BOOK_2_HTML,
+            html_content:
+              spineIndex === 1
+                ? this.mockStore.chapterHtml.meditations || MEDITATIONS_BOOK_2_HTML
+                : buildMockChapterHtml("Meditations", "Marcus Aurelius", bookTitle.toUpperCase()),
             text_content: "Book Two. Begin the morning by saying to thyself, I shall meet with the busy-body, the ungrateful, arrogant, deceitful, envious, unsocial. The third then is the ruling part: consider thus: Thou art an old man.",
           };
         }
 
+        const book = this.mockStore.books.find((b) => b.id === bookId);
+        const title = book?.title ?? "Untitled";
+        const author =
+          this.mockStore.authorMap[bookId] || this.config.defaultLabels.unknownAuthor || "Unknown Author";
+        const chapterTitle = `Chapter ${spineIndex + 1}`;
+
         return {
           spine_index: spineIndex,
           id: `ch_${spineIndex + 1}`,
-          title: `The Architecture of Stillness`,
+          title: chapterTitle,
           href: `text/ch${spineIndex + 1}.xhtml`,
-          html_content: this.mockStore.chapterHtml.gatsby || GATSBY_CHAPTER_3_HTML,
-          text_content: "In this profound exploration of spatial dynamics within literature, the author examines how the physical environments constructed by modernist writers serve as vessels for silence and psychological depth.",
+          html_content: buildMockChapterHtml(title, author, chapterTitle.toUpperCase()),
+          text_content: `Chapter ${spineIndex + 1} of ${title} by ${author}. This edition is presented for local reading and annotation; selections made here become anchored annotations that survive later layout shifts.`,
         };
       }
     );
@@ -480,11 +814,14 @@ export class LumaApiClient {
     );
   }
 
+  private mockFileBytes = new Map<string, Uint8Array>();
+  private mockBookFormats = new Map<string, string>();
+
   async getBookFileBytes(bookId: string, fileId?: string): Promise<Uint8Array> {
     const res = await this._call<number[] | Uint8Array | ArrayBuffer>(
       "get_book_file_bytes",
       { bookId, fileId },
-      () => new Uint8Array()
+      () => this.mockFileBytes.get(bookId) ?? buildMockPdfBytes()
     );
     if (!res) return new Uint8Array();
     if (res instanceof Uint8Array) return res;
@@ -592,7 +929,13 @@ export class LumaApiClient {
     const res = await this._call<number[] | Uint8Array | ArrayBuffer>(
       "read_document_resource",
       { bookId, hrefOrId },
-      () => new Uint8Array()
+      () => {
+        const pageMatch = /^page=(\d+)$/.exec(hrefOrId);
+        if (pageMatch && mockBookFormat(bookId) === "cbz") {
+          return loadCbzPage(bookId, Number(pageMatch[1]));
+        }
+        return new Uint8Array();
+      }
     );
     if (!res) return new Uint8Array();
     if (res instanceof Uint8Array) return res;
@@ -652,6 +995,7 @@ export class LumaApiClient {
           sync: { version: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), device_id: "dev_01", is_deleted: false },
         };
         this.mockStore.bookmarks.push(newBmk);
+        this.persistMockBookmarks();
         return newBmk;
       }
     );
@@ -663,6 +1007,7 @@ export class LumaApiClient {
       { bookmarkId },
       () => {
         this.mockStore.bookmarks = this.mockStore.bookmarks.filter((b) => b.id !== bookmarkId);
+        this.persistMockBookmarks();
       }
     );
   }
@@ -694,6 +1039,7 @@ export class LumaApiClient {
         } else {
           this.mockStore.annotations.push(annotation);
         }
+        this.persistMockAnnotations();
       }
     );
   }
@@ -704,6 +1050,7 @@ export class LumaApiClient {
       { annotationId },
       () => {
         this.mockStore.annotations = this.mockStore.annotations.filter((a) => a.id !== annotationId);
+        this.persistMockAnnotations();
       }
     );
   }
@@ -718,6 +1065,7 @@ export class LumaApiClient {
           target.note = note;
           target.sync.updated_at = new Date().toISOString();
           target.sync.version += 1;
+          this.persistMockAnnotations();
         }
       }
     );
@@ -761,6 +1109,11 @@ export class LumaApiClient {
         if (idx !== -1 && this.mockStore.books[idx]) {
           this.mockStore.books[idx]!.reading_status = status;
         }
+        this.mockStore.bookOverrides[bookId] = {
+          ...this.mockStore.bookOverrides[bookId],
+          reading_status: status,
+        };
+        this.persistMockLibraryOverrides();
       }
     );
   }
@@ -775,6 +1128,12 @@ export class LumaApiClient {
           this.mockStore.books[idx]!.library_state = "trashed";
           this.mockStore.books[idx]!.trashed_at = new Date().toISOString();
         }
+        this.mockStore.bookOverrides[bookId] = {
+          ...this.mockStore.bookOverrides[bookId],
+          library_state: "trashed",
+          trashed_at: new Date().toISOString(),
+        };
+        this.persistMockLibraryOverrides();
       }
     );
   }
@@ -789,6 +1148,12 @@ export class LumaApiClient {
           this.mockStore.books[idx]!.library_state = "active";
           this.mockStore.books[idx]!.trashed_at = null;
         }
+        this.mockStore.bookOverrides[bookId] = {
+          ...this.mockStore.bookOverrides[bookId],
+          library_state: "active",
+          trashed_at: null,
+        };
+        this.persistMockLibraryOverrides();
       }
     );
   }
@@ -801,6 +1166,7 @@ export class LumaApiClient {
         const idx = this.mockStore.books.findIndex((b) => b.id === bookId);
         if (idx !== -1) {
           this.mockStore.books.splice(idx, 1);
+          this.persistMockImportedBooks();
         }
       }
     );
@@ -826,7 +1192,15 @@ export class LumaApiClient {
     return this._call(
       "import_file_bytes",
       { filename, data: Array.from(data) },
-      () => this.importFiles([filename])
+      async () => {
+        const job = await this.importFiles([filename]);
+        for (const item of job.items) {
+          if (item.book_id) {
+            this.mockFileBytes.set(item.book_id, data);
+          }
+        }
+        return job;
+      }
     );
   }
 
@@ -837,8 +1211,14 @@ export class LumaApiClient {
       () => {
         const newItems = filePaths.map((fp, i) => {
           const name = fp.split(/[\\/]/).pop() || `Imported Book ${this.mockStore.books.length + 1}`;
+          const ext = (name.split(".").pop() || "epub").toLowerCase();
+          const bookId = `book_mock_${Date.now()}_${i}`;
+          this.mockBookFormats.set(bookId, ext);
+          if (ext === "pdf" || ext === "cbz" || ext === "epub") {
+            MOCK_BOOK_FORMATS[bookId] = ext;
+          }
           const newBook: Book = {
-            id: `book_mock_${Date.now()}_${i}`,
+            id: bookId,
             title: name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " "),
             subtitle: null,
             author_ids: [],
@@ -864,6 +1244,7 @@ export class LumaApiClient {
             },
           };
           this.mockStore.books.push(newBook);
+          this.persistMockImportedBooks();
           return {
             source_path: fp,
             original_filename: name,
@@ -919,6 +1300,7 @@ export class LumaApiClient {
           sync: { version: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), device_id: "dev_01", is_deleted: false },
         };
         this.mockStore.collections.push(newCol);
+        this.persistMockCollections();
         return newCol;
       }
     );
@@ -934,7 +1316,33 @@ export class LumaApiClient {
           for (const bid of bookIds) {
             if (!col.book_ids.includes(bid)) col.book_ids.push(bid);
           }
+          this.persistMockCollections();
         }
+      }
+    );
+  }
+
+  async removeBookFromCollection(collectionId: string, bookId: string): Promise<void> {
+    return this._call(
+      "remove_book_from_collection",
+      { collectionId, bookId },
+      () => {
+        const col = this.mockStore.collections.find((c) => c.id === collectionId);
+        if (col) {
+          col.book_ids = col.book_ids.filter((id) => id !== bookId);
+          this.persistMockCollections();
+        }
+      }
+    );
+  }
+
+  async deleteCollection(collectionId: string): Promise<void> {
+    return this._call(
+      "delete_collection",
+      { collectionId },
+      () => {
+        this.mockStore.collections = this.mockStore.collections.filter((c) => c.id !== collectionId);
+        this.persistMockCollections();
       }
     );
   }
@@ -962,6 +1370,12 @@ export class LumaApiClient {
           };
           this.mockStore.tags.push(tag);
         }
+        const tagId = tag.id;
+        const current = this.mockStore.bookTags[bookId] ?? [];
+        if (!current.includes(tagId)) {
+          this.mockStore.bookTags[bookId] = [...current, tagId];
+        }
+        this.persistMockTags();
         return tag;
       }
     );
@@ -971,7 +1385,11 @@ export class LumaApiClient {
     return this._call(
       "remove_tag_from_book",
       { bookId, tagId },
-      () => {}
+      () => {
+        const current = this.mockStore.bookTags[bookId] ?? [];
+        this.mockStore.bookTags[bookId] = current.filter((id) => id !== tagId);
+        this.persistMockTags();
+      }
     );
   }
 
@@ -1003,7 +1421,7 @@ export class LumaApiClient {
     return this._call(
       "get_reading_progress",
       { bookId },
-      () => null
+      () => this.mockStore.readingProgress[bookId] ?? null
     );
   }
 
@@ -1011,7 +1429,10 @@ export class LumaApiClient {
     return this._call(
       "save_reading_progress",
       { progress },
-      () => {}
+      () => {
+        this.mockStore.readingProgress[progress.book_id] = progress;
+        writeMockStorage(MOCK_STORAGE_KEYS.readingProgress, this.mockStore.readingProgress);
+      }
     );
   }
 
@@ -1023,7 +1444,9 @@ export class LumaApiClient {
   ): Promise<ResolutionResult> {
     return this._call(
       "resolve_anchor",
-      { exact, prefix, suffix, documentText },
+      // Rust command parameter is `quote`; Tauri maps camelCase keys to snake_case
+      // parameters, so the key must match it exactly.
+      { quote: exact, prefix, suffix, documentText },
       () => {
         const idx = documentText.indexOf(exact);
         if (idx !== -1) {
@@ -1059,7 +1482,30 @@ export class LumaApiClient {
       { payload: { book_ids: bookIds, tag_names: tagNames } },
       () => {
         const count = bookIds.length * tagNames.length;
-        return { total: count, successful: count, failed: 0 };
+        let successful = 0;
+        for (const bookId of bookIds) {
+          for (const tagName of tagNames) {
+            let tag = this.mockStore.tags.find(
+              (t) => t.name.toLowerCase() === tagName.trim().toLowerCase()
+            );
+            if (!tag) {
+              tag = {
+                id: `tag_${Date.now()}_${this.mockStore.tags.length}`,
+                name: tagName.trim(),
+                color_hex: "#38bdf8",
+                sync: { version: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), device_id: "dev_01", is_deleted: false },
+              };
+              this.mockStore.tags.push(tag);
+            }
+            const current = this.mockStore.bookTags[bookId] ?? [];
+            if (!current.includes(tag.id)) {
+              this.mockStore.bookTags[bookId] = [...current, tag.id];
+              successful += 1;
+            }
+          }
+        }
+        this.persistMockTags();
+        return { total: count, successful, failed: count - successful };
       }
     );
   }
@@ -1068,7 +1514,20 @@ export class LumaApiClient {
     return this._call(
       "bulk_add_to_collection",
       { payload: { collection_id: collectionId, book_ids: bookIds } },
-      () => ({ total: bookIds.length, successful: bookIds.length, failed: 0 })
+      () => {
+        const col = this.mockStore.collections.find((c) => c.id === collectionId);
+        let successful = 0;
+        if (col) {
+          for (const bookId of bookIds) {
+            if (!col.book_ids.includes(bookId)) {
+              col.book_ids.push(bookId);
+              successful += 1;
+            }
+          }
+          this.persistMockCollections();
+        }
+        return { total: bookIds.length, successful, failed: bookIds.length - successful };
+      }
     );
   }
 
@@ -1076,7 +1535,21 @@ export class LumaApiClient {
     return this._call(
       "bulk_trash_books",
       { bookIds },
-      () => ({ total: bookIds.length, successful: bookIds.length, failed: 0 })
+      () => {
+        for (const bookId of bookIds) {
+          const book = this.mockStore.books.find((b) => b.id === bookId);
+          if (!book) continue;
+          book.library_state = "trashed";
+          book.trashed_at = new Date().toISOString();
+          this.mockStore.bookOverrides[bookId] = {
+            ...this.mockStore.bookOverrides[bookId],
+            library_state: "trashed",
+            trashed_at: book.trashed_at,
+          };
+        }
+        this.persistMockLibraryOverrides();
+        return { total: bookIds.length, successful: bookIds.length, failed: 0 };
+      }
     );
   }
 
@@ -1084,7 +1557,19 @@ export class LumaApiClient {
     return this._call(
       "bulk_set_reading_status",
       { payload: { book_ids: bookIds, status } },
-      () => ({ total: bookIds.length, successful: bookIds.length, failed: 0 })
+      () => {
+        for (const bookId of bookIds) {
+          const book = this.mockStore.books.find((b) => b.id === bookId);
+          if (!book) continue;
+          book.reading_status = status;
+          this.mockStore.bookOverrides[bookId] = {
+            ...this.mockStore.bookOverrides[bookId],
+            reading_status: status,
+          };
+        }
+        this.persistMockLibraryOverrides();
+        return { total: bookIds.length, successful: bookIds.length, failed: 0 };
+      }
     );
   }
 
@@ -1436,36 +1921,59 @@ export class LumaApiClient {
   // ============================================================================
   // Knowledge: Research Workspace
   // ============================================================================
+  private mockResearchProjects: ResearchProject[] = [];
+  private mockResearchQuestions: ResearchQuestion[] = [];
+  private mockResearchEvidence: ResearchEvidence[] = [];
+
   async listResearchProjects(): Promise<ResearchProject[]> {
-    return this._call("list_research_projects", undefined, () => []);
+    return this._call("list_research_projects", undefined, () => [...this.mockResearchProjects]);
   }
 
   async createResearchProject(project: ResearchProject): Promise<ResearchProject> {
-    return this._call("create_research_project", { project }, () => project);
+    return this._call("create_research_project", { project }, () => {
+      this.mockResearchProjects.unshift(project);
+      return project;
+    });
   }
 
   async deleteResearchProject(id: string): Promise<void> {
-    return this._call("delete_research_project", { id }, () => {});
+    return this._call("delete_research_project", { id }, () => {
+      this.mockResearchProjects = this.mockResearchProjects.filter((p) => p.id !== id);
+      this.mockResearchQuestions = this.mockResearchQuestions.filter((q) => q.project_id !== id);
+      this.mockResearchEvidence = this.mockResearchEvidence.filter((e) => e.project_id !== id);
+    });
   }
 
   async listResearchQuestions(projectId: string): Promise<ResearchQuestion[]> {
-    return this._call("list_research_questions", { projectId }, () => []);
+    return this._call("list_research_questions", { projectId }, () =>
+      this.mockResearchQuestions.filter((q) => q.project_id === projectId)
+    );
   }
 
   async createResearchQuestion(question: ResearchQuestion): Promise<ResearchQuestion> {
-    return this._call("create_research_question", { question }, () => question);
+    return this._call("create_research_question", { question }, () => {
+      this.mockResearchQuestions.push(question);
+      return question;
+    });
   }
 
   async listResearchEvidence(projectId: string): Promise<ResearchEvidence[]> {
-    return this._call("list_research_evidence", { projectId }, () => []);
+    return this._call("list_research_evidence", { projectId }, () =>
+      this.mockResearchEvidence.filter((e) => e.project_id === projectId)
+    );
   }
 
   async createResearchEvidence(evidence: ResearchEvidence): Promise<ResearchEvidence> {
-    return this._call("create_research_evidence", { evidence }, () => evidence);
+    return this._call("create_research_evidence", { evidence }, () => {
+      this.mockResearchEvidence.push(evidence);
+      return evidence;
+    });
   }
 
   async deleteResearchEvidence(id: string): Promise<void> {
-    return this._call("delete_research_evidence", { id }, () => {});
+    return this._call("delete_research_evidence", { id }, () => {
+      this.mockResearchEvidence = this.mockResearchEvidence.filter((e) => e.id !== id);
+    });
   }
 
   async saveResearchDraft(draft: ResearchDraft): Promise<ResearchDraft> {
@@ -1593,6 +2101,35 @@ export class LumaApiClient {
     } catch (e) {
       this.logger.error("Failed during legacy knowledge migration:", e);
     }
+  }
+
+  private persistMockAnnotations(): void {
+    writeMockStorage(MOCK_STORAGE_KEYS.annotations, this.mockStore.annotations);
+  }
+
+  private persistMockBookmarks(): void {
+    writeMockStorage(MOCK_STORAGE_KEYS.bookmarks, this.mockStore.bookmarks);
+  }
+
+  private persistMockLibraryOverrides(): void {
+    writeMockStorage(MOCK_STORAGE_KEYS.libraryOverrides, this.mockStore.bookOverrides);
+  }
+
+  private persistMockCollections(): void {
+    writeMockStorage(MOCK_STORAGE_KEYS.collections, this.mockStore.collections);
+  }
+
+  private persistMockTags(): void {
+    writeMockStorage(MOCK_STORAGE_KEYS.tags, this.mockStore.tags);
+    writeMockStorage(MOCK_STORAGE_KEYS.bookTags, this.mockStore.bookTags);
+  }
+
+  /** Only imported books are persisted; the seeded catalogue stays immutable. */
+  private persistMockImportedBooks(): void {
+    writeMockStorage(
+      MOCK_STORAGE_KEYS.importedBooks,
+      this.mockStore.books.filter((b) => b.id.startsWith("book_mock_"))
+    );
   }
 
   private listNotesSync(): Note[] {

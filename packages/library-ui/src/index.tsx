@@ -130,6 +130,7 @@ export const BookCard: React.FC<BookCardProps> = ({
 export interface BookTableProps {
   books: Book[];
   authorMap?: Record<string, string>;
+  progressMap?: Record<string, number>;
   selectedBookId?: string | null;
   onSelectBook: (book: Book) => void;
   onOpenDetails?: (book: Book) => void;
@@ -138,14 +139,17 @@ export interface BookTableProps {
 export const BookTable: React.FC<BookTableProps> = ({
   books,
   authorMap = {},
+  progressMap = {},
   selectedBookId,
   onSelectBook,
   onOpenDetails: _onOpenDetails,
 }) => {
   const getProgressNumber = (book: Book) => {
+    const savedProgress = progressMap[book.id];
+    if (typeof savedProgress === "number") return savedProgress;
     if (book.reading_status === "completed") return 100;
     if (book.reading_status === "unread") return 0;
-    return 35;
+    return 0;
   };
 
   const getFormat = (book: Book) => {

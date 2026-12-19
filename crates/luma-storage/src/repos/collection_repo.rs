@@ -109,6 +109,16 @@ impl CollectionRepository {
         })
     }
 
+    pub fn delete(&self, collection_id: &CollectionId) -> StorageResult<()> {
+        self.db.with_conn(|conn| {
+            conn.execute(
+                "DELETE FROM collections WHERE id = ?1",
+                params![collection_id.to_string()],
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn get_collections_for_book(&self, book_id: &BookId) -> StorageResult<Vec<Collection>> {
         self.db.with_read_conn(|conn| {
             let mut stmt = conn.prepare(

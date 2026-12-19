@@ -76,9 +76,20 @@ fn assert_budget(name: &str, p95_ms: f64, budget_ms: f64) {
 
 #[tokio::test]
 async fn test_multi_run_hot_paths_with_percentiles() {
-    // --- Startup (context + db + services), 10 runs, fresh in-memory DB each run
+    // --- Startup (context + db + services), 20 timed runs, fresh in-memory DB
+    //     each run. One identical warm-up run is discarded first so that
+    //     first-touch lazy initialisation / page faults (which are a property of
+    //     a cold process, not of this code path) cannot land in the sample and
+    //     inflate a p95 that, at n=10, would be nothing but the single max value.
+    {
+        let db = Database::open_in_memory().expect("db");
+        let cache = CacheManager::new();
+        let bus = EventBus::default();
+        let _search = SearchService::new(db.clone(), bus.clone(), cache.clone());
+        let _reader = ReaderService::new(db, cache);
+    }
     let mut startup = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..20 {
         let start = Instant::now();
         let db = Database::open_in_memory().expect("db");
         let cache = CacheManager::new();

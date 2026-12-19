@@ -45,6 +45,7 @@ export interface LumaHomeViewProps {
   /** Label for the empty state action button */
   emptyStateActionLabel?: string;
   /** Custom render for the hero section (overrides default) */
+  progressMap?: Record<string, number>;
   renderHero?: (heroBook: Book, heroAuthor: string) => React.ReactNode;
   /** Custom render for the up next list (overrides default) */
   renderUpNext?: (books: Book[]) => React.ReactNode;
@@ -85,6 +86,7 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
   onViewAll,
   onEmptyAction,
   labels: customLabels = {},
+  progressMap = {},
   className = "",
   style,
   emptyStateIcon = <BookOpen className="w-12 h-12 text-[#A8A29E] mb-3" />,
@@ -189,6 +191,14 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
   // If no hero (should not happen since books > 0)
   if (!heroBook) return null;
 
+  const savedHeroProgress = progressMap[heroBook.id];
+  const heroProgressPercent =
+    typeof savedHeroProgress === "number"
+      ? savedHeroProgress
+      : heroBook.reading_status === "completed"
+      ? 100
+      : 0;
+
   // Compute hero display title
   const heroDisplayTitle = cleanDisplayTitle(heroBook.title);
 
@@ -202,10 +212,10 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
       {/* Header Greeting */}
       <div className="flex items-baseline justify-between">
         <div>
-          <h2 className="font-serif text-2xl font-bold text-[#1C1917] tracking-tight">
+          <h2 className="font-serif text-2xl font-bold text-[#1C1917] dark:text-[#F5F1EA] tracking-tight">
             {labels.headerTitle}
           </h2>
-          <p className="text-xs text-[#78716C] mt-0.5 font-sans">
+          <p className="text-xs text-[#78716C] dark:text-[#A8A29E] mt-0.5 font-sans">
             {labels.headerSubtitle(totalCount)}
           </p>
         </div>
@@ -215,7 +225,7 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Continue Reading Hero Card */}
         <div className="lg:col-span-2 space-y-3">
-          <h3 className="font-serif text-base font-bold text-[#1C1917]">
+          <h3 className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F1EA]">
             {labels.continueReadingLabel}
           </h3>
 
@@ -224,7 +234,7 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
           ) : (
             <div
               onClick={() => handleOpenReader(heroBook)}
-              className="group relative bg-[#F7F3EB]/90 hover:bg-[#F5EFE4] border border-[#18181B]/15 dark:border-white/15 rounded-2xl p-6 flex flex-col sm:flex-row gap-6 cursor-pointer transition-all duration-200 shadow-sm hover:shadow-md"
+              className="group relative bg-[#F7F3EB]/90 hover:bg-[#F5EFE4] dark:bg-[#201E1B] dark:hover:bg-[#272420] border border-[#18181B]/15 dark:border-white/15 rounded-2xl p-6 flex flex-col sm:flex-row gap-6 cursor-pointer transition-all duration-200 shadow-sm hover:shadow-md"
               role="button"
               tabIndex={0}
               aria-label={`Continue reading ${heroDisplayTitle}`}
@@ -250,23 +260,23 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
                 <div className="space-y-2">
                   {/* Category / Status Pills */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-medium px-2 py-0.5 bg-white border border-[#E5DFD3] rounded-full text-[#57534E]">
+                    <span className="text-[10px] font-medium px-2 py-0.5 bg-white dark:bg-[#2A2622] border border-[#E5DFD3] dark:border-[#3B3630] rounded-full text-[#57534E] dark:text-[#C7BEB2]">
                       {heroBook.reading_status === "reading"
                         ? labels.inProgressLabel
                         : labels.availableLabel}
                     </span>
                     {heroBook.language && (
-                      <span className="text-[10px] font-medium px-2 py-0.5 bg-white border border-[#E5DFD3] rounded-full text-[#57534E]">
+                      <span className="text-[10px] font-medium px-2 py-0.5 bg-white dark:bg-[#2A2622] border border-[#E5DFD3] dark:border-[#3B3630] rounded-full text-[#57534E] dark:text-[#C7BEB2]">
                         {heroBook.language.toUpperCase()}
                       </span>
                     )}
                   </div>
 
                   {/* Title and Author */}
-                  <h4 className="font-serif text-2xl font-bold text-[#1C1917] group-hover:text-black transition-colors line-clamp-2">
+                  <h4 className="font-serif text-2xl font-bold text-[#1C1917] dark:text-[#F5F1EA] group-hover:text-black dark:group-hover:text-white transition-colors line-clamp-2">
                     {heroDisplayTitle}
                   </h4>
-                  <p className="text-xs text-[#78716C]">
+                  <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
                     {heroAuthor}
                   </p>
                 </div>
@@ -274,34 +284,19 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
                 {/* Progress Bar & Chapter */}
                 <div className="space-y-2 pt-2">
                   <div className="flex justify-between items-center text-[11px]">
-                    <span className="text-[#57534E] font-medium truncate max-w-xs">
+                    <span className="text-[#57534E] dark:text-[#C7BEB2] font-medium truncate max-w-xs">
                       {heroBook.subtitle || labels.continueWhereLabel}
                     </span>
-                    <span className="font-mono font-semibold text-[#1C1917]">
-                      {heroBook.reading_status === "completed"
-                        ? "100%"
-                        : labels.readingStatusLabel}
+                    <span className="font-mono font-semibold text-[#1C1917] dark:text-[#F5F1EA]">
+                      {heroProgressPercent > 0 ? `${heroProgressPercent}%` : labels.readingStatusLabel}
                     </span>
                   </div>
-                  <div className="w-full h-[3px] bg-[#E5DFD3] rounded-full overflow-hidden">
+                  <div className="w-full h-[3px] bg-[#E5DFD3] dark:bg-[#3B3630] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#18181B] transition-all duration-300"
-                      style={{
-                        width:
-                          heroBook.reading_status === "completed"
-                            ? "100%"
-                            : heroBook.reading_status === "reading"
-                            ? "50%"
-                            : "0%",
-                      }}
+                      className="h-full bg-[#18181B] dark:bg-[#F2C14E] transition-all duration-300"
+                      style={{ width: `${heroProgressPercent}%` }}
                       role="progressbar"
-                      aria-valuenow={
-                        heroBook.reading_status === "completed"
-                          ? 100
-                          : heroBook.reading_status === "reading"
-                          ? 50
-                          : 0
-                      }
+                      aria-valuenow={heroProgressPercent}
                       aria-valuemin={0}
                       aria-valuemax={100}
                     />
@@ -315,13 +310,13 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
         {/* Up Next List */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif text-base font-bold text-[#1C1917]">
+            <h3 className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F1EA]">
               {labels.upNextLabel}
             </h3>
             {onViewAll && (
               <button
                 onClick={handleViewAll}
-                className="text-[11px] text-[#78716C] hover:text-[#18181B] font-medium transition-colors"
+                className="text-[11px] text-[#78716C] dark:text-[#A8A29E] hover:text-[#18181B] dark:hover:text-white font-medium transition-colors"
                 aria-label={labels.viewAllLabel}
               >
                 {labels.viewAllLabel}
@@ -340,7 +335,7 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
                   <div
                     key={item.id}
                     onClick={() => handleSelectBook(item)}
-                    className="flex items-center gap-3 p-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#18181B]/15 dark:border-white/15 hover:border-[#18181B]/30 cursor-pointer transition-all shadow-xs group"
+                    className="flex items-center gap-3 p-2.5 rounded-xl bg-white dark:bg-[#201E1B] hover:bg-[#FAF7F2] dark:hover:bg-[#272420] border border-[#18181B]/15 dark:border-white/15 hover:border-[#18181B]/30 dark:hover:border-white/25 cursor-pointer transition-all shadow-xs group"
                     role="listitem"
                     tabIndex={0}
                     aria-label={`Select ${title}`}
@@ -360,10 +355,10 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h5 className="font-serif text-xs font-bold text-[#1C1917] truncate group-hover:text-black">
+                      <h5 className="font-serif text-xs font-bold text-[#1C1917] dark:text-[#F5F1EA] truncate group-hover:text-black dark:group-hover:text-white">
                         {title}
                       </h5>
-                      <p className="text-[10px] text-[#78716C] truncate">
+                      <p className="text-[10px] text-[#78716C] dark:text-[#A8A29E] truncate">
                         {author}
                       </p>
                     </div>
@@ -378,7 +373,7 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
       {/* Recently Added Section (Bottom Shelf) */}
       {recentlyAddedBooks.length > 0 && (
         <div className="space-y-4 pt-2">
-          <h3 className="font-serif text-base font-bold text-[#1C1917]">
+          <h3 className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F1EA]">
             {labels.recentlyAddedLabel}
           </h3>
 
@@ -417,10 +412,10 @@ export const LumaHomeView: React.FC<LumaHomeViewProps> = ({
                       />
                     </div>
                     <div className="mt-2 space-y-0.5 px-0.5">
-                      <h5 className="font-semibold text-xs text-[#1C1917] truncate group-hover:text-black">
+                      <h5 className="font-semibold text-xs text-[#1C1917] dark:text-[#F5F1EA] truncate group-hover:text-black dark:group-hover:text-white">
                         {title}
                       </h5>
-                      <p className="text-[10px] text-[#78716C] truncate">
+                      <p className="text-[10px] text-[#78716C] dark:text-[#A8A29E] truncate">
                         {author}
                       </p>
                     </div>

@@ -203,8 +203,8 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             onClick={() => onFormatChange(opt.value)}
             className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
               formatFilter === opt.value
-                ? "bg-[#E4DED3] text-[#18181B] shadow-2xs"
-                : "text-[#78716C] hover:text-[#18181B] hover:bg-[#EFEAE1]"
+                ? "bg-[#E4DED3] dark:bg-[#38332B] text-[#18181B] dark:text-[#F5F1EA] shadow-2xs"
+                : "text-[#78716C] dark:text-[#A8A29E] hover:text-[#18181B] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-[#2A2622]"
             }`}
             disabled={isDisabled}
             aria-pressed={formatFilter === opt.value}
@@ -223,8 +223,8 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
                 onClick={() => onStatusChange(opt.value)}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   statusFilter === opt.value
-                    ? "bg-[#E4DED3] text-[#18181B] shadow-2xs"
-                    : "text-[#78716C] hover:text-[#18181B] hover:bg-[#EFEAE1]"
+                    ? "bg-[#E4DED3] dark:bg-[#38332B] text-[#18181B] dark:text-[#F5F1EA] shadow-2xs"
+                    : "text-[#78716C] dark:text-[#A8A29E] hover:text-[#18181B] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-[#2A2622]"
                 }`}
                 disabled={isDisabled}
                 aria-pressed={statusFilter === opt.value}
@@ -251,7 +251,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={labels.searchPlaceholder}
             disabled={isDisabled}
-            className="w-full pl-9 pr-4 py-2 bg-white border border-[#18181B]/20 dark:border-white/20 rounded-lg text-xs text-[#1C1917] dark:text-[#F5F1EA] placeholder:text-[#8C8275] focus:outline-none focus:border-[#18181B] focus:ring-1 focus:ring-[#18181B]/20 transition-all shadow-xs disabled:opacity-50"
+            className="w-full pl-9 pr-4 py-2 bg-white dark:bg-[#201E1B] border border-[#18181B]/20 dark:border-white/20 rounded-lg text-xs text-[#1C1917] dark:text-[#F5F1EA] placeholder:text-[#8C8275] focus:outline-none focus:border-[#18181B] focus:ring-1 focus:ring-[#18181B]/20 transition-all shadow-xs disabled:opacity-50"
             aria-label={labels.searchPlaceholder}
           />
         </div>
@@ -264,7 +264,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             className={`p-2 rounded-lg transition-colors border ${
               viewMode === "grid"
                 ? "bg-[#EAE4DA] text-[#18181B] border-[#18181B]/20 shadow-xs"
-                : "bg-transparent text-[#78716C] border-[#18181B]/10 hover:bg-[#EFEAE1] hover:text-[#18181B] shadow-2xs"
+                : "bg-transparent text-[#78716C] dark:text-[#A8A29E] border-[#18181B]/10 dark:border-white/10 hover:bg-[#EFEAE1] dark:hover:bg-[#2A2622] hover:text-[#18181B] dark:hover:text-white shadow-2xs"
             }`}
             title={labels.gridViewTooltip}
             aria-label={labels.gridViewTooltip}
@@ -280,7 +280,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             className={`p-2 rounded-lg transition-colors border ${
               viewMode === "list"
                 ? "bg-[#EAE4DA] text-[#18181B] border-[#18181B]/20 shadow-xs"
-                : "bg-transparent text-[#78716C] border-[#18181B]/10 hover:bg-[#EFEAE1] hover:text-[#18181B] shadow-2xs"
+                : "bg-transparent text-[#78716C] dark:text-[#A8A29E] border-[#18181B]/10 dark:border-white/10 hover:bg-[#EFEAE1] dark:hover:bg-[#2A2622] hover:text-[#18181B] dark:hover:text-white shadow-2xs"
             }`}
             title={labels.listViewTooltip}
             aria-label={labels.listViewTooltip}
@@ -294,7 +294,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
           <div className="relative" ref={sortButtonRef}>
             <button
               onClick={toggleSortMenu}
-              className="px-2.5 py-2 rounded-lg text-[#78716C] hover:text-[#18181B] hover:bg-[#EFEAE1] transition-colors border border-transparent hover:border-[#DDD5C7] flex items-center gap-1.5"
+              className="px-2.5 py-2 rounded-lg text-[#78716C] dark:text-[#A8A29E] hover:text-[#18181B] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-[#2A2622] transition-colors border border-transparent hover:border-[#DDD5C7] dark:hover:border-white/20 flex items-center gap-1.5"
               title={`${labels.sortButtonLabel}: ${currentSortLabel}`}
               aria-label={`${labels.sortButtonLabel}: ${currentSortLabel}`}
               aria-haspopup={showSortDropdown && sortOptions.length > 1}
@@ -304,7 +304,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
               <SlidersHorizontal className="w-4 h-4" />
               {showSortDropdown && sortOptions.length > 1 && (
                 <>
-                  <span className="text-[11px] font-medium text-[#57534E] max-w-[90px] truncate">
+                  <span className="text-[11px] font-medium text-[#57534E] dark:text-[#C7BEB2] max-w-[90px] truncate">
                     {currentSortLabel}
                   </span>
                   <ChevronDown className="w-3 h-3" />
@@ -314,15 +314,15 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
 
             {/* Sort Dropdown Menu */}
             {isSortMenuOpen && showSortDropdown && sortOptions.length > 1 && (
-              <div className="absolute right-0 mt-1 w-40 bg-white border border-[#E5DFD3] rounded-lg shadow-lg py-1 z-10">
+              <div className="absolute right-0 mt-1 w-40 bg-white dark:bg-[#201E1B] border border-[#E5DFD3] dark:border-[#3B3630] rounded-lg shadow-lg py-1 z-10">
                 {sortOptions.map((opt) => (
                   <button
                     key={opt.value}
                     onClick={() => handleSortSelect(opt.value)}
                     className={`w-full text-left px-3 py-1.5 text-xs hover:bg-[#EFEAE1] transition-colors ${
                       sortBy === opt.value
-                        ? "bg-[#E4DED3] text-[#18181B] font-medium"
-                        : "text-[#57534E]"
+                        ? "bg-[#E4DED3] dark:bg-[#38332B] text-[#18181B] dark:text-[#F5F1EA] font-medium"
+                        : "text-[#57534E] dark:text-[#C7BEB2]"
                     }`}
                   >
                     {opt.label}
@@ -337,7 +337,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             <button
               onClick={onReconcileClick}
               disabled={isDisabled}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD5C7] bg-[#FFFFFF] hover:bg-[#F3EFE6] text-xs font-medium text-[#1C1917] shadow-2xs transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD5C7] dark:border-[#3B3630] bg-[#FFFFFF] dark:bg-[#24211E] hover:bg-[#F3EFE6] dark:hover:bg-[#2D2925] text-xs font-medium text-[#1C1917] dark:text-[#F5F1EA] shadow-2xs transition-colors"
             >
               <span>{labels.reconcileLabel}</span>
             </button>
@@ -348,7 +348,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             <button
               onClick={onImportClick}
               disabled={isDisabled}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD5C7] bg-[#FFFFFF] hover:bg-[#F3EFE6] text-xs font-medium text-[#1C1917] shadow-2xs transition-colors ml-1"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD5C7] dark:border-[#3B3630] bg-[#FFFFFF] dark:bg-[#24211E] hover:bg-[#F3EFE6] dark:hover:bg-[#2D2925] text-xs font-medium text-[#1C1917] dark:text-[#F5F1EA] shadow-2xs transition-colors ml-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{labels.addBookLabel}</span>
@@ -364,7 +364,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = ({
             {renderFilterPills()}
           </div>
 
-          <span className="text-xs text-[#78716C] font-medium whitespace-nowrap">
+          <span className="text-xs text-[#78716C] dark:text-[#A8A29E] font-medium whitespace-nowrap">
             {labels.itemCountLabel(totalCount)}
           </span>
         </div>

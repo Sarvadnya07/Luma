@@ -18,7 +18,11 @@ export const EInkReaderView: React.FC = () => {
   const setSidebarTab = useReaderStore((s) => s.setSidebarTab);
   const sidebarTab = useReaderStore((s) => s.sidebarTab);
 
-  const isPdf = documentData?.file.format === "pdf";
+  const format = documentData?.file.format;
+  const isPdf = format === "pdf";
+  // CBZ/CBR pages are images, not reflowable text: E-Ink has no text to lay
+  // out for them, so it explains that instead of showing a perpetual loader.
+  const isFixedArchive = format === "cbz" || format === "cbr";
   const total = documentData?.total_pages_or_spines || 1;
   const currentPos = isPdf ? currentPdfPage : currentSpineIndex + 1;
   const progressPercent = Math.min(100, Math.max(0, Math.round((currentPos / total) * 100)));
@@ -74,7 +78,11 @@ export const EInkReaderView: React.FC = () => {
             {currentChapter?.title || currentBook?.title || "Document"}
           </h1>
           <div className="inline-block bg-black text-white px-3 py-1 text-[11px] font-bold font-mono uppercase tracking-widest mt-1">
-            {isPdf ? `PAGE ${currentPdfPage} OF ${total}` : `SECTION ${currentSpineIndex + 1} OF ${total}`}
+            {isPdf
+              ? `PAGE ${currentPdfPage} OF ${total}`
+              : isFixedArchive
+              ? `IMAGE COMIC · ${total} PAGES`
+              : `SECTION ${currentSpineIndex + 1} OF ${total}`}
           </div>
         </div>
 
@@ -82,7 +90,16 @@ export const EInkReaderView: React.FC = () => {
 
         {/* High-Contrast Body */}
         <div className="space-y-4 text-sm leading-relaxed text-black prose-reader text-justify">
-          {isPdf ? (
+          {isFixedArchive ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+              <BookOpen className="w-8 h-8 text-black" />
+              <p className="font-mono text-xs font-bold uppercase tracking-widest">Image-based comic</p>
+              <p className="font-mono text-xs max-w-sm leading-relaxed">
+                This document stores its pages as images. E-Ink mode typesets reflowable text, so
+                switch to Light or Dark in the appearance panel to read the page images.
+              </p>
+            </div>
+          ) : isPdf ? (
             leftPdfPageData?.text_content ? (
               <div className="whitespace-pre-wrap font-serif leading-loose">
                 {leftPdfPageData.text_content}
@@ -110,8 +127,9 @@ export const EInkReaderView: React.FC = () => {
       <footer className="border-t-2 border-black pt-3 flex items-center justify-between font-mono text-xs font-bold text-black flex-shrink-0 select-none">
         <div className="flex items-center gap-2">
           <button
-            disabled={currentPos <= 1}
+            disabled={isFixedArchive || currentPos <= 1}
             onClick={() => {
+              if (isFixedArchive) return;
               if (isPdf) {
                 if (currentPdfPage > 1) loadPdfPage(currentPdfPage - 1);
               } else {
@@ -122,10 +140,17 @@ export const EInkReaderView: React.FC = () => {
           >
             [Prev]
           </button>
-          <span>{isPdf ? `PAGE ${currentPdfPage} / ${total}` : `SPINE ${currentSpineIndex + 1} / ${total}`}</span>
+          <span>
+            {isPdf
+              ? `PAGE ${currentPdfPage} / ${total}`
+              : isFixedArchive
+              ? `${total} PAGES`
+              : `SPINE ${currentSpineIndex + 1} / ${total}`}
+          </span>
           <button
-            disabled={currentPos >= total}
+            disabled={isFixedArchive || currentPos >= total}
             onClick={() => {
+              if (isFixedArchive) return;
               if (isPdf) {
                 if (currentPdfPage < total) loadPdfPage(currentPdfPage + 1);
               } else {
