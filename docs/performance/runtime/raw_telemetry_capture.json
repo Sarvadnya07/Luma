@@ -1,5 +1,5 @@
 {
-  "benchmark_date": "2026-12-12T21:24:49.404Z",
+  "benchmark_date": "2026-12-19T15:55:01.175Z",
   "environment": {
     "runtime": "Vite + Vitest / Node.js + jsdom",
     "clock": "performance.now()"
@@ -7,84 +7,84 @@
   "stats": {
     "startup": {
       "n": 10,
-      "min": 17.33750000000009,
-      "median": 30.81374999999997,
-      "p95": 32.678800000000024,
-      "max": 32.678800000000024
+      "min": 6.645999999999731,
+      "median": 14.113150000000132,
+      "p95": 20.841199999999844,
+      "max": 20.841199999999844
     },
     "epubOpen": {
       "n": 5,
-      "min": 3.2626999999999953,
-      "median": 14.864900000000034,
-      "p95": 15.52859999999987,
-      "max": 15.52859999999987
+      "min": 3.23700000000008,
+      "median": 7.4341999999996915,
+      "p95": 11.553899999999885,
+      "max": 11.553899999999885
     },
     "epubChapterTurn": {
       "n": 10,
-      "min": 1.911200000000008,
-      "median": 14.448099999999954,
-      "p95": 17.281400000000076,
-      "max": 17.281400000000076
+      "min": 2.327499999999418,
+      "median": 9.366099999999733,
+      "p95": 15.295100000000275,
+      "max": 15.295100000000275
     },
     "pdfOpen": {
       "n": 5,
-      "min": 30.686299999999846,
-      "median": 31.451900000000023,
-      "p95": 43.272699999999986,
-      "max": 43.272699999999986
+      "min": 22.241699999999582,
+      "median": 34.48409999999967,
+      "p95": 44.399100000000544,
+      "max": 44.399100000000544
     },
     "pdfPageTurn": {
       "n": 10,
-      "min": 14.430999999999813,
-      "median": 16.236800000000017,
-      "p95": 23.836700000000064,
-      "max": 23.836700000000064
+      "min": 10.966199999999844,
+      "median": 15.892299999999977,
+      "p95": 25.90020000000004,
+      "max": 25.90020000000004
     },
     "search": {
       "n": 5,
-      "min": 14.98350000000005,
-      "median": 15.283799999999928,
-      "p95": 15.905999999999949,
-      "max": 15.905999999999949
+      "min": 1.545799999999872,
+      "median": 13.885699999999815,
+      "p95": 16.33009999999922,
+      "max": 16.33009999999922
     },
     "annotation": {
       "n": 3,
-      "min": 15.58400000000006,
-      "median": 15.785900000000083,
-      "p95": 15.89819999999986,
-      "max": 15.89819999999986
+      "min": 0.17709999999988213,
+      "median": 15.305699999999888,
+      "p95": 15.775300000000243,
+      "max": 15.775300000000243
     }
   },
   "raw_event_count": 103,
   "events": [
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 694.8832,
-      "elapsedSinceStartMs": 8.504000000000019,
+      "timestamp": 4133.539,
+      "elapsedSinceStartMs": 50.955799999999726,
       "metadata": {
         "iteration": 1
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 708.5913,
-      "elapsedSinceStartMs": 22.212100000000078,
+      "timestamp": 4135.5604,
+      "elapsedSinceStartMs": 52.977200000000266,
       "metadata": {
         "iteration": 1
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 708.8089,
-      "elapsedSinceStartMs": 22.429700000000025,
+      "timestamp": 4135.8533,
+      "elapsedSinceStartMs": 53.27009999999973,
       "metadata": {
         "iteration": 1
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 721.9538,
-      "elapsedSinceStartMs": 35.57460000000003,
+      "timestamp": 4148.1587,
+      "elapsedSinceStartMs": 65.57549999999992,
       "metadata": {
         "iteration": 1,
         "count": 100
@@ -92,32 +92,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 722.1811,
-      "elapsedSinceStartMs": 35.801900000000046,
+      "timestamp": 4148.4389,
+      "elapsedSinceStartMs": 65.85570000000007,
       "metadata": {
         "iteration": 2
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 723.908,
-      "elapsedSinceStartMs": 37.52880000000005,
+      "timestamp": 4154.2587,
+      "elapsedSinceStartMs": 71.67550000000028,
       "metadata": {
         "iteration": 2
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 724.1226,
-      "elapsedSinceStartMs": 37.743400000000065,
+      "timestamp": 4154.581,
+      "elapsedSinceStartMs": 71.9978000000001,
       "metadata": {
         "iteration": 2
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 739.2544,
-      "elapsedSinceStartMs": 52.87520000000006,
+      "timestamp": 4168.9652,
+      "elapsedSinceStartMs": 86.3819999999996,
       "metadata": {
         "iteration": 2,
         "count": 100
@@ -125,32 +125,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 739.5327,
-      "elapsedSinceStartMs": 53.15350000000001,
+      "timestamp": 4169.2958,
+      "elapsedSinceStartMs": 86.71259999999984,
       "metadata": {
         "iteration": 3
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 754.525,
-      "elapsedSinceStartMs": 68.14580000000001,
+      "timestamp": 4185.2216,
+      "elapsedSinceStartMs": 102.63839999999982,
       "metadata": {
         "iteration": 3
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 754.7103,
-      "elapsedSinceStartMs": 68.33109999999999,
+      "timestamp": 4185.4794,
+      "elapsedSinceStartMs": 102.89620000000014,
       "metadata": {
         "iteration": 3
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 769.3466,
-      "elapsedSinceStartMs": 82.9674,
+      "timestamp": 4189.3014,
+      "elapsedSinceStartMs": 106.71820000000025,
       "metadata": {
         "iteration": 3,
         "count": 100
@@ -158,32 +158,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 769.5115,
-      "elapsedSinceStartMs": 83.13229999999999,
+      "timestamp": 4189.603,
+      "elapsedSinceStartMs": 107.01980000000003,
       "metadata": {
         "iteration": 4
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 784.6258,
-      "elapsedSinceStartMs": 98.24660000000006,
+      "timestamp": 4193.6824,
+      "elapsedSinceStartMs": 111.09919999999966,
       "metadata": {
         "iteration": 4
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 784.7717,
-      "elapsedSinceStartMs": 98.39250000000004,
+      "timestamp": 4193.8727,
+      "elapsedSinceStartMs": 111.28949999999986,
       "metadata": {
         "iteration": 4
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 801.4736,
-      "elapsedSinceStartMs": 115.09440000000006,
+      "timestamp": 4202.8725,
+      "elapsedSinceStartMs": 120.28930000000037,
       "metadata": {
         "iteration": 4,
         "count": 100
@@ -191,32 +191,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 801.6065,
-      "elapsedSinceStartMs": 115.22730000000001,
+      "timestamp": 4203.0467,
+      "elapsedSinceStartMs": 120.46349999999984,
       "metadata": {
         "iteration": 5
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 816.9278,
-      "elapsedSinceStartMs": 130.54860000000008,
+      "timestamp": 4204.4507,
+      "elapsedSinceStartMs": 121.86750000000029,
       "metadata": {
         "iteration": 5
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 817.0688,
-      "elapsedSinceStartMs": 130.68960000000004,
+      "timestamp": 4204.6307,
+      "elapsedSinceStartMs": 122.04749999999967,
       "metadata": {
         "iteration": 5
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 832.3634,
-      "elapsedSinceStartMs": 145.9842,
+      "timestamp": 4209.5179,
+      "elapsedSinceStartMs": 126.9346999999998,
       "metadata": {
         "iteration": 5,
         "count": 100
@@ -224,32 +224,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 833.8758,
-      "elapsedSinceStartMs": 147.49660000000006,
+      "timestamp": 4209.6995,
+      "elapsedSinceStartMs": 127.11629999999968,
       "metadata": {
         "iteration": 6
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 847.7603,
-      "elapsedSinceStartMs": 161.38110000000006,
+      "timestamp": 4216.4466,
+      "elapsedSinceStartMs": 133.86340000000018,
       "metadata": {
         "iteration": 6
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 847.9601,
-      "elapsedSinceStartMs": 161.58090000000004,
+      "timestamp": 4216.5975,
+      "elapsedSinceStartMs": 134.01429999999982,
       "metadata": {
         "iteration": 6
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 862.3013,
-      "elapsedSinceStartMs": 175.9221,
+      "timestamp": 4223.3695,
+      "elapsedSinceStartMs": 140.78629999999976,
       "metadata": {
         "iteration": 6,
         "count": 100
@@ -257,32 +257,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 862.6924,
-      "elapsedSinceStartMs": 176.31320000000005,
+      "timestamp": 4223.5964,
+      "elapsedSinceStartMs": 141.01320000000032,
       "metadata": {
         "iteration": 7
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 877.9719,
-      "elapsedSinceStartMs": 191.59270000000004,
+      "timestamp": 4227.6023,
+      "elapsedSinceStartMs": 145.01909999999953,
       "metadata": {
         "iteration": 7
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 878.1171,
-      "elapsedSinceStartMs": 191.73790000000008,
+      "timestamp": 4227.7864,
+      "elapsedSinceStartMs": 145.20319999999992,
       "metadata": {
         "iteration": 7
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 892.9541,
-      "elapsedSinceStartMs": 206.57490000000007,
+      "timestamp": 4237.5004,
+      "elapsedSinceStartMs": 154.91719999999987,
       "metadata": {
         "iteration": 7,
         "count": 100
@@ -290,32 +290,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 893.1307,
-      "elapsedSinceStartMs": 206.75150000000008,
+      "timestamp": 4237.6889,
+      "elapsedSinceStartMs": 155.10570000000007,
       "metadata": {
         "iteration": 8
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 909.55,
-      "elapsedSinceStartMs": 223.17079999999999,
+      "timestamp": 4239.9594,
+      "elapsedSinceStartMs": 157.3761999999997,
       "metadata": {
         "iteration": 8
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 909.7054,
-      "elapsedSinceStartMs": 223.32620000000009,
+      "timestamp": 4240.1069,
+      "elapsedSinceStartMs": 157.52369999999974,
       "metadata": {
         "iteration": 8
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 924.1639,
-      "elapsedSinceStartMs": 237.78470000000004,
+      "timestamp": 4258.1056,
+      "elapsedSinceStartMs": 175.52239999999983,
       "metadata": {
         "iteration": 8,
         "count": 100
@@ -323,32 +323,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 924.3303,
-      "elapsedSinceStartMs": 237.9511,
+      "timestamp": 4258.3248,
+      "elapsedSinceStartMs": 175.7416000000003,
       "metadata": {
         "iteration": 9
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 939.8843,
-      "elapsedSinceStartMs": 253.50510000000008,
+      "timestamp": 4262.412,
+      "elapsedSinceStartMs": 179.82880000000023,
       "metadata": {
         "iteration": 9
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 940.0485,
-      "elapsedSinceStartMs": 253.66930000000002,
+      "timestamp": 4262.5935,
+      "elapsedSinceStartMs": 180.01029999999992,
       "metadata": {
         "iteration": 9
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 956.8162,
-      "elapsedSinceStartMs": 270.437,
+      "timestamp": 4272.2875,
+      "elapsedSinceStartMs": 189.70430000000033,
       "metadata": {
         "iteration": 9,
         "count": 100
@@ -356,32 +356,32 @@
     },
     {
       "event": "LUMA_PERF_APP_START",
-      "timestamp": 957.0171,
-      "elapsedSinceStartMs": 270.63790000000006,
+      "timestamp": 4272.4711,
+      "elapsedSinceStartMs": 189.88789999999972,
       "metadata": {
         "iteration": 10
       }
     },
     {
       "event": "LUMA_PERF_TAURI_READY",
-      "timestamp": 970.4053,
-      "elapsedSinceStartMs": 284.02610000000004,
+      "timestamp": 4274.4985,
+      "elapsedSinceStartMs": 191.91529999999966,
       "metadata": {
         "iteration": 10
       }
     },
     {
       "event": "LUMA_PERF_REACT_MOUNT",
-      "timestamp": 970.5741,
-      "elapsedSinceStartMs": 284.1949000000001,
+      "timestamp": 4274.672,
+      "elapsedSinceStartMs": 192.08879999999954,
       "metadata": {
         "iteration": 10
       }
     },
     {
       "event": "LUMA_PERF_LIBRARY_VISIBLE",
-      "timestamp": 988.2305,
-      "elapsedSinceStartMs": 301.85130000000004,
+      "timestamp": 4278.9985,
+      "elapsedSinceStartMs": 196.41529999999966,
       "metadata": {
         "iteration": 10,
         "count": 100
@@ -389,8 +389,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 988.4576,
-      "elapsedSinceStartMs": 302.0784,
+      "timestamp": 4279.1821,
+      "elapsedSinceStartMs": 196.59889999999996,
       "metadata": {
         "bookId": "book_epub_01",
         "format": "epub",
@@ -399,8 +399,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 988.6805,
-      "elapsedSinceStartMs": 302.3013000000001,
+      "timestamp": 4279.3835,
+      "elapsedSinceStartMs": 196.80029999999988,
       "metadata": {
         "bookId": "book_epub_01",
         "iteration": 1
@@ -408,8 +408,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1001.6501,
-      "elapsedSinceStartMs": 315.2709,
+      "timestamp": 4286.5592,
+      "elapsedSinceStartMs": 203.97599999999966,
       "metadata": {
         "spineIndex": 0,
         "title": "Chapter 1",
@@ -418,8 +418,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1001.837,
-      "elapsedSinceStartMs": 315.4578,
+      "timestamp": 4286.7735,
+      "elapsedSinceStartMs": 204.1903000000002,
       "metadata": {
         "bookId": "book_epub_01",
         "format": "epub",
@@ -428,8 +428,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1001.9237,
-      "elapsedSinceStartMs": 315.5445000000001,
+      "timestamp": 4286.8831,
+      "elapsedSinceStartMs": 204.29989999999998,
       "metadata": {
         "bookId": "book_epub_01",
         "iteration": 2
@@ -437,8 +437,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1016.5302,
-      "elapsedSinceStartMs": 330.15100000000007,
+      "timestamp": 4293.9843,
+      "elapsedSinceStartMs": 211.40110000000004,
       "metadata": {
         "spineIndex": 0,
         "title": "Chapter 1",
@@ -447,8 +447,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1016.7072,
-      "elapsedSinceStartMs": 330.328,
+      "timestamp": 4294.2151,
+      "elapsedSinceStartMs": 211.63190000000031,
       "metadata": {
         "bookId": "book_epub_01",
         "format": "epub",
@@ -457,8 +457,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1016.7869,
-      "elapsedSinceStartMs": 330.4077,
+      "timestamp": 4294.3212,
+      "elapsedSinceStartMs": 211.73800000000028,
       "metadata": {
         "bookId": "book_epub_01",
         "iteration": 3
@@ -466,8 +466,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1031.7996,
-      "elapsedSinceStartMs": 345.4204000000001,
+      "timestamp": 4297.2665,
+      "elapsedSinceStartMs": 214.6832999999997,
       "metadata": {
         "spineIndex": 0,
         "title": "Chapter 1",
@@ -476,8 +476,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1032.0809,
-      "elapsedSinceStartMs": 345.70169999999996,
+      "timestamp": 4297.4585,
+      "elapsedSinceStartMs": 214.8752999999997,
       "metadata": {
         "bookId": "book_epub_01",
         "format": "epub",
@@ -486,8 +486,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1032.1938,
-      "elapsedSinceStartMs": 345.81460000000004,
+      "timestamp": 4297.5701,
+      "elapsedSinceStartMs": 214.98689999999988,
       "metadata": {
         "bookId": "book_epub_01",
         "iteration": 4
@@ -495,8 +495,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1047.2965,
-      "elapsedSinceStartMs": 360.91729999999995,
+      "timestamp": 4303.0643,
+      "elapsedSinceStartMs": 220.48109999999997,
       "metadata": {
         "spineIndex": 0,
         "title": "Chapter 1",
@@ -505,8 +505,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1047.5345,
-      "elapsedSinceStartMs": 361.1553,
+      "timestamp": 4303.2802,
+      "elapsedSinceStartMs": 220.69700000000012,
       "metadata": {
         "bookId": "book_epub_01",
         "format": "epub",
@@ -515,8 +515,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1047.671,
-      "elapsedSinceStartMs": 361.2918000000001,
+      "timestamp": 4303.3885,
+      "elapsedSinceStartMs": 220.8053,
       "metadata": {
         "bookId": "book_epub_01",
         "iteration": 5
@@ -524,8 +524,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1050.6055,
-      "elapsedSinceStartMs": 364.2262999999999,
+      "timestamp": 4314.6527,
+      "elapsedSinceStartMs": 232.0694999999996,
       "metadata": {
         "spineIndex": 0,
         "title": "Chapter 1",
@@ -534,8 +534,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1052.5805,
-      "elapsedSinceStartMs": 366.20130000000006,
+      "timestamp": 4327.8419,
+      "elapsedSinceStartMs": 245.25870000000032,
       "metadata": {
         "spineIndex": 1,
         "title": "Chapter 2"
@@ -543,8 +543,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1056.6508,
-      "elapsedSinceStartMs": 370.2715999999999,
+      "timestamp": 4342.8678,
+      "elapsedSinceStartMs": 260.28459999999995,
       "metadata": {
         "spineIndex": 2,
         "title": "Chapter 3"
@@ -552,8 +552,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1062.6455,
-      "elapsedSinceStartMs": 376.2663000000001,
+      "timestamp": 4357.9946,
+      "elapsedSinceStartMs": 275.41139999999996,
       "metadata": {
         "spineIndex": 3,
         "title": "Chapter 4"
@@ -561,8 +561,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1077.9537,
-      "elapsedSinceStartMs": 391.57450000000006,
+      "timestamp": 4373.299,
+      "elapsedSinceStartMs": 290.71579999999994,
       "metadata": {
         "spineIndex": 4,
         "title": "Chapter 5"
@@ -570,8 +570,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1081.6166,
-      "elapsedSinceStartMs": 395.2374000000001,
+      "timestamp": 4383.1517,
+      "elapsedSinceStartMs": 300.5685000000003,
       "metadata": {
         "spineIndex": 5,
         "title": "Chapter 6"
@@ -579,8 +579,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1096.2925,
-      "elapsedSinceStartMs": 409.91330000000005,
+      "timestamp": 4388.5827,
+      "elapsedSinceStartMs": 305.9994999999999,
       "metadata": {
         "spineIndex": 6,
         "title": "Chapter 7"
@@ -588,8 +588,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1111.4677,
-      "elapsedSinceStartMs": 425.08849999999995,
+      "timestamp": 4397.3755,
+      "elapsedSinceStartMs": 314.79230000000007,
       "metadata": {
         "spineIndex": 7,
         "title": "Chapter 8"
@@ -597,8 +597,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1126.8264,
-      "elapsedSinceStartMs": 440.44719999999995,
+      "timestamp": 4404.034,
+      "elapsedSinceStartMs": 321.4507999999996,
       "metadata": {
         "spineIndex": 8,
         "title": "Chapter 9"
@@ -606,8 +606,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1144.1172,
-      "elapsedSinceStartMs": 457.73799999999994,
+      "timestamp": 4406.4154,
+      "elapsedSinceStartMs": 323.83219999999983,
       "metadata": {
         "spineIndex": 9,
         "title": "Chapter 10"
@@ -615,8 +615,8 @@
     },
     {
       "event": "LUMA_PERF_EPUB_CONTENT_READY",
-      "timestamp": 1158.3813,
-      "elapsedSinceStartMs": 472.00210000000004,
+      "timestamp": 4411.136,
+      "elapsedSinceStartMs": 328.5528000000004,
       "metadata": {
         "spineIndex": 10,
         "title": "Chapter 11"
@@ -624,8 +624,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1158.5463,
-      "elapsedSinceStartMs": 472.1671,
+      "timestamp": 4411.4218,
+      "elapsedSinceStartMs": 328.83860000000004,
       "metadata": {
         "bookId": "book_pdf_01",
         "format": "pdf",
@@ -634,8 +634,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1158.6474,
-      "elapsedSinceStartMs": 472.2682000000001,
+      "timestamp": 4411.5932,
+      "elapsedSinceStartMs": 329.0100000000002,
       "metadata": {
         "bookId": "book_pdf_01",
         "iteration": 1
@@ -643,8 +643,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_DOCUMENT_READY",
-      "timestamp": 1173.2587,
-      "elapsedSinceStartMs": 486.8795000000001,
+      "timestamp": 4429.2318,
+      "elapsedSinceStartMs": 346.64859999999953,
       "metadata": {
         "numPages": 250,
         "iteration": 1
@@ -652,8 +652,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1189.5296,
-      "elapsedSinceStartMs": 503.1504000000001,
+      "timestamp": 4444.0973,
+      "elapsedSinceStartMs": 361.5141000000003,
       "metadata": {
         "pageNum": 1,
         "iteration": 1
@@ -661,8 +661,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1189.7395,
-      "elapsedSinceStartMs": 503.36029999999994,
+      "timestamp": 4444.2943,
+      "elapsedSinceStartMs": 361.71109999999953,
       "metadata": {
         "bookId": "book_pdf_01",
         "format": "pdf",
@@ -671,8 +671,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1189.84,
-      "elapsedSinceStartMs": 503.46079999999995,
+      "timestamp": 4444.387,
+      "elapsedSinceStartMs": 361.8037999999997,
       "metadata": {
         "bookId": "book_pdf_01",
         "iteration": 2
@@ -680,8 +680,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_DOCUMENT_READY",
-      "timestamp": 1205.1619,
-      "elapsedSinceStartMs": 518.7827000000001,
+      "timestamp": 4452.7278,
+      "elapsedSinceStartMs": 370.1445999999996,
       "metadata": {
         "numPages": 250,
         "iteration": 2
@@ -689,8 +689,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1221.0179,
-      "elapsedSinceStartMs": 534.6387000000001,
+      "timestamp": 4466.3277,
+      "elapsedSinceStartMs": 383.7444999999998,
       "metadata": {
         "pageNum": 1,
         "iteration": 2
@@ -698,8 +698,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1221.1968,
-      "elapsedSinceStartMs": 534.8176,
+      "timestamp": 4466.5441,
+      "elapsedSinceStartMs": 383.96090000000004,
       "metadata": {
         "bookId": "book_pdf_01",
         "format": "pdf",
@@ -708,8 +708,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1221.2877,
-      "elapsedSinceStartMs": 534.9085000000001,
+      "timestamp": 4466.6558,
+      "elapsedSinceStartMs": 384.0726000000004,
       "metadata": {
         "bookId": "book_pdf_01",
         "iteration": 3
@@ -717,8 +717,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_DOCUMENT_READY",
-      "timestamp": 1236.4588,
-      "elapsedSinceStartMs": 550.0796000000001,
+      "timestamp": 4486.7723,
+      "elapsedSinceStartMs": 404.1890999999996,
       "metadata": {
         "numPages": 250,
         "iteration": 3
@@ -726,8 +726,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1252.4013,
-      "elapsedSinceStartMs": 566.0221,
+      "timestamp": 4500.8231,
+      "elapsedSinceStartMs": 418.2398999999996,
       "metadata": {
         "pageNum": 1,
         "iteration": 3
@@ -735,8 +735,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1252.6602,
-      "elapsedSinceStartMs": 566.2810000000001,
+      "timestamp": 4501.0319,
+      "elapsedSinceStartMs": 418.4486999999999,
       "metadata": {
         "bookId": "book_pdf_01",
         "format": "pdf",
@@ -745,8 +745,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1252.7688,
-      "elapsedSinceStartMs": 566.3896000000001,
+      "timestamp": 4501.1132,
+      "elapsedSinceStartMs": 418.52999999999975,
       "metadata": {
         "bookId": "book_pdf_01",
         "iteration": 4
@@ -754,8 +754,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_DOCUMENT_READY",
-      "timestamp": 1267.3104,
-      "elapsedSinceStartMs": 580.9312000000001,
+      "timestamp": 4520.1304,
+      "elapsedSinceStartMs": 437.5472,
       "metadata": {
         "numPages": 250,
         "iteration": 4
@@ -763,8 +763,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1283.1636,
-      "elapsedSinceStartMs": 596.7844000000001,
+      "timestamp": 4542.168,
+      "elapsedSinceStartMs": 459.58479999999963,
       "metadata": {
         "pageNum": 1,
         "iteration": 4
@@ -772,8 +772,8 @@
     },
     {
       "event": "LUMA_PERF_READER_OPEN",
-      "timestamp": 1283.3535,
-      "elapsedSinceStartMs": 596.9743,
+      "timestamp": 4542.3305,
+      "elapsedSinceStartMs": 459.7473,
       "metadata": {
         "bookId": "book_pdf_01",
         "format": "pdf",
@@ -782,8 +782,8 @@
     },
     {
       "event": "LUMA_PERF_READER_VISIBLE",
-      "timestamp": 1283.4643,
-      "elapsedSinceStartMs": 597.0851000000001,
+      "timestamp": 4542.3723,
+      "elapsedSinceStartMs": 459.78909999999996,
       "metadata": {
         "bookId": "book_pdf_01",
         "iteration": 5
@@ -791,8 +791,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_DOCUMENT_READY",
-      "timestamp": 1301.1789,
-      "elapsedSinceStartMs": 614.7997000000001,
+      "timestamp": 4566.5323,
+      "elapsedSinceStartMs": 483.9490999999998,
       "metadata": {
         "numPages": 250,
         "iteration": 5
@@ -800,8 +800,8 @@
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1326.4666,
-      "elapsedSinceStartMs": 640.0874,
+      "timestamp": 4586.6085,
+      "elapsedSinceStartMs": 504.02530000000024,
       "metadata": {
         "pageNum": 1,
         "iteration": 5
@@ -809,88 +809,88 @@
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1350.2941,
-      "elapsedSinceStartMs": 663.9149000000001,
+      "timestamp": 4607.2414,
+      "elapsedSinceStartMs": 524.6581999999999,
       "metadata": {
         "pageNum": 2
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1373.7165,
-      "elapsedSinceStartMs": 687.3373,
+      "timestamp": 4618.3249,
+      "elapsedSinceStartMs": 535.7416999999996,
       "metadata": {
         "pageNum": 3
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1396.676,
-      "elapsedSinceStartMs": 710.2968,
+      "timestamp": 4644.2146,
+      "elapsedSinceStartMs": 561.6314000000002,
       "metadata": {
         "pageNum": 4
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1412.9043,
-      "elapsedSinceStartMs": 726.5251,
+      "timestamp": 4660.2126,
+      "elapsedSinceStartMs": 577.6293999999998,
       "metadata": {
         "pageNum": 5
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1427.6552,
-      "elapsedSinceStartMs": 741.276,
+      "timestamp": 4676.2712,
+      "elapsedSinceStartMs": 593.6880000000001,
       "metadata": {
         "pageNum": 6
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1443.3189,
-      "elapsedSinceStartMs": 756.9397,
+      "timestamp": 4691.9751,
+      "elapsedSinceStartMs": 609.3918999999996,
       "metadata": {
         "pageNum": 7
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1458.1737,
-      "elapsedSinceStartMs": 771.7945000000001,
+      "timestamp": 4702.8701,
+      "elapsedSinceStartMs": 620.2869000000001,
       "metadata": {
         "pageNum": 8
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1477.4673,
-      "elapsedSinceStartMs": 791.0881,
+      "timestamp": 4715.7539,
+      "elapsedSinceStartMs": 633.1706999999997,
       "metadata": {
         "pageNum": 9
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1493.4048,
-      "elapsedSinceStartMs": 807.0256,
+      "timestamp": 4731.6831,
+      "elapsedSinceStartMs": 649.0999000000002,
       "metadata": {
         "pageNum": 10
       }
     },
     {
       "event": "LUMA_PERF_PDF_CANVAS_READY",
-      "timestamp": 1509.2341,
-      "elapsedSinceStartMs": 822.8548999999999,
+      "timestamp": 4747.5437,
+      "elapsedSinceStartMs": 664.9605000000001,
       "metadata": {
         "pageNum": 11
       }
     },
     {
       "event": "LUMA_PERF_SEARCH_RESULTS",
-      "timestamp": 1524.2905,
-      "elapsedSinceStartMs": 837.9113000000001,
+      "timestamp": 4763.7836,
+      "elapsedSinceStartMs": 681.2003999999997,
       "metadata": {
         "query": "novel 0",
         "count": 12
@@ -898,8 +898,8 @@
     },
     {
       "event": "LUMA_PERF_SEARCH_RESULTS",
-      "timestamp": 1539.4089,
-      "elapsedSinceStartMs": 853.0296999999999,
+      "timestamp": 4765.4246,
+      "elapsedSinceStartMs": 682.8414000000002,
       "metadata": {
         "query": "novel 1",
         "count": 12
@@ -907,8 +907,8 @@
     },
     {
       "event": "LUMA_PERF_SEARCH_RESULTS",
-      "timestamp": 1555.3497,
-      "elapsedSinceStartMs": 868.9705,
+      "timestamp": 4771.4701,
+      "elapsedSinceStartMs": 688.8868999999995,
       "metadata": {
         "query": "novel 2",
         "count": 12
@@ -916,8 +916,8 @@
     },
     {
       "event": "LUMA_PERF_SEARCH_RESULTS",
-      "timestamp": 1571.048,
-      "elapsedSinceStartMs": 884.6688,
+      "timestamp": 4785.359,
+      "elapsedSinceStartMs": 702.7758000000003,
       "metadata": {
         "query": "novel 3",
         "count": 12
@@ -925,8 +925,8 @@
     },
     {
       "event": "LUMA_PERF_SEARCH_RESULTS",
-      "timestamp": 1586.4773,
-      "elapsedSinceStartMs": 900.0981,
+      "timestamp": 4800.9703,
+      "elapsedSinceStartMs": 718.3870999999999,
       "metadata": {
         "query": "novel 4",
         "count": 12
@@ -934,8 +934,8 @@
     },
     {
       "event": "LUMA_PERF_ANNOTATION_SAVED",
-      "timestamp": 1602.0477,
-      "elapsedSinceStartMs": 915.6685000000001,
+      "timestamp": 4816.2189,
+      "elapsedSinceStartMs": 733.6356999999998,
       "metadata": {
         "bookId": "book_epub_01",
         "type": "highlight"
@@ -943,8 +943,8 @@
     },
     {
       "event": "LUMA_PERF_ANNOTATION_SAVED",
-      "timestamp": 1617.9443,
-      "elapsedSinceStartMs": 931.5651000000001,
+      "timestamp": 4832.0368,
+      "elapsedSinceStartMs": 749.4535999999998,
       "metadata": {
         "bookId": "book_epub_01",
         "type": "highlight"
@@ -952,8 +952,8 @@
     },
     {
       "event": "LUMA_PERF_ANNOTATION_SAVED",
-      "timestamp": 1633.6284,
-      "elapsedSinceStartMs": 947.2492000000001,
+      "timestamp": 4832.2824,
+      "elapsedSinceStartMs": 749.6992,
       "metadata": {
         "bookId": "book_epub_01",
         "type": "highlight"
