@@ -20,6 +20,8 @@ const COLLECTION_CREATED_MSG: &str = "Collection created successfully.";
 const TAG_ADDED_MSG: &str = "Tag added to book successfully.";
 const TAG_REMOVED_MSG: &str = "Tag removed from book successfully.";
 const BOOKS_ADDED_TO_COLLECTION_MSG: &str = "Books added to collection successfully.";
+const BOOK_REMOVED_FROM_COLLECTION_MSG: &str = "Book removed from collection successfully.";
+const COLLECTION_DELETED_MSG: &str = "Collection deleted successfully.";
 
 // ============================================================================
 // Helpers
@@ -112,6 +114,48 @@ pub fn add_books_to_collection(
     }
 
     info!(BOOKS_ADDED_TO_COLLECTION_MSG);
+    Ok(())
+}
+
+#[instrument(skip(ctx), fields(collection_id = %collection_id, book_id = %book_id))]
+#[tauri::command]
+pub fn remove_book_from_collection(
+    ctx: State<'_, LumaAppContext>,
+    collection_id: String,
+    book_id: String,
+) -> Result<(), BackendError> {
+    let col_id = parse_collection_id(&collection_id)?;
+    let bid = parse_book_id(&book_id)?;
+    debug!(?col_id, ?bid, "Removing book from collection");
+
+    ctx.collection_service
+        .remove_book_from_collection(&col_id, &bid)
+        .map_err(|e| {
+            error!(error = %e, "Failed to remove book from collection");
+            BackendError::from(e)
+        })?;
+
+    info!(BOOK_REMOVED_FROM_COLLECTION_MSG);
+    Ok(())
+}
+
+#[instrument(skip(ctx), fields(collection_id = %collection_id))]
+#[tauri::command]
+pub fn delete_collection(
+    ctx: State<'_, LumaAppContext>,
+    collection_id: String,
+) -> Result<(), BackendError> {
+    let col_id = parse_collection_id(&collection_id)?;
+    debug!(?col_id, "Deleting collection");
+
+    ctx.collection_service
+        .delete_collection(&col_id)
+        .map_err(|e| {
+            error!(error = %e, "Failed to delete collection");
+            BackendError::from(e)
+        })?;
+
+    info!(COLLECTION_DELETED_MSG);
     Ok(())
 }
 

@@ -9,6 +9,7 @@ import { BookDetailsDrawer } from "./BookDetailsDrawer";
 import { MetadataEditModal } from "./MetadataEditModal";
 import { ImportProgressModal } from "./ImportProgressModal";
 import { CollectionModal } from "./CollectionModal";
+import { AddToCollectionModal } from "./AddToCollectionModal";
 import { DropZoneOverlay } from "./DropZoneOverlay";
 import { LumaHomeView } from "./LumaHomeView";
 import { DuplicateReviewModal } from "./DuplicateReviewModal";
@@ -178,6 +179,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // State
   const [books, setBooks] = useState<Book[]>([]);
+  const [progressMap, setProgressMap] = useState<Record<string, number>>({});
   const [collections, setCollections] = useState<Collection[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
@@ -207,6 +209,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     size: string;
   } | null>(null);
   const [isCollectionModalOpen, setIsCollectionModalOpen] = useState(false);
+  const [isAddToModalOpen, setIsAddToModalOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -221,6 +224,27 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         .catch((e) => console.error("Failed to load reading analytics:", e));
     }
   }, [currentSection]);
+
+  // Load real saved progress so list rows show the actual percentage.
+  useEffect(() => {
+    let cancelled = false;
+    if (books.length === 0) {
+      setProgressMap({});
+      return;
+    }
+    Promise.all(books.map((b) => LumaApi.getReadingProgress(b.id).catch(() => null))).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, number> = {};
+      entries.forEach((progress, i) => {
+        const book = books[i];
+        if (progress && book) next[book.id] = Math.round(progress.progress_percentage * 100);
+      });
+      setProgressMap(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [books]);
 
   // Keyboard shortcut for command palette
   useEffect(() => {
@@ -545,8 +569,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       devices: labels.library,
       plugins: labels.library,
     };
+    if (currentSection === "collections") {
+      const selected = collections.find((c) => c.id === selectedCollectionId);
+      if (selected) return selected.name;
+    }
+    if (currentSection === "tags") {
+      const selected = tags.find((t) => t.id === selectedTagId);
+      if (selected) return selected.name;
+    }
     return map[currentSection] || labels.library;
-  }, [currentSection, labels]);
+  }, [currentSection, labels, collections, tags, selectedCollectionId, selectedTagId]);
 
   // Render content based on section
   const renderContent = useMemo(() => {
@@ -600,6 +632,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <LumaHomeView
           books={books}
           authorMap={authorMap}
+          progressMap={progressMap}
           onSelectBook={(b) => setCurrentBook(b)}
           onOpenReader={(b) => setCurrentBook(b)}
           onViewAll={() => setCurrentSection("all")}
@@ -661,6 +694,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <BookTable
           books={paginatedBooks}
           authorMap={authorMap}
+          progressMap={progressMap}
           selectedBookId={selectedBookDetails?.book.id}
           onSelectBook={(book) => {
             setCurrentBook(book);
@@ -692,6 +726,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     authorMap,
     analytics,
     globalAnnotations,
+    progressMap,
     searchQuery,
     formatFilter,
     statusFilter,
@@ -730,6 +765,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         onSelectCollection={setSelectedCollectionId}
         onSelectTag={setSelectedTagId}
         onCreateCollection={() => setIsCollectionModalOpen(true)}
+        onDeleteCollection={async (collectionId) => {
+          await LumaApi.deleteCollection(collectionId);
+          if (selectedCollectionId === collectionId) setSelectedCollectionId(null);
+          await loadData();
+        }}
         onImportClick={openImportPicker}
         onOpenSettings={() => setIsSettingsOpen(true)}
         isDarkMode={isDarkMode}
@@ -846,7 +886,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             await loadData();
           }
         }}
-        onAddToCollection={() => setIsCollectionModalOpen(true)}
+        onAddToCollection={() => setIsAddToModalOpen(true)}
         labels={labels.detailsLabels}
       />
 
@@ -868,9 +908,48 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         isOpen={isCollectionModalOpen}
         onClose={() => setIsCollectionModalOpen(false)}
         onCreate={async (name, desc) => {
-          await LumaApi.createCollection(name, desc);
+          const collection = await LumaApi.createCollection(name, desc);
+          const bookId = selectedBookDetails?.book.id;
+          if (collection && bookId) {
+            await LumaApi.addBooksToCollection(collection.id, [bookId]);
+          }
+          await loadData();
+          if (bookId) await handleOpenDetails(bookId);
+        }}
+      />
+
+      <AddToCollectionModal
+        isOpen={isAddToModalOpen}
+        bookTitle={selectedBookDetails?.book.title ?? ""}
+        collections={collections}
+        bookCollectionIds={selectedBookDetails?.collections.map((c) => c.id) ?? []}
+        tags={tags}
+        bookTagIds={selectedBookDetails?.tags.map((t) => t.id) ?? []}
+        onToggleCollection={async (collectionId, isMember) => {
+          const bookId = selectedBookDetails?.book.id;
+          if (!bookId) return;
+          if (isMember) await LumaApi.removeBookFromCollection(collectionId, bookId);
+          else await LumaApi.addBooksToCollection(collectionId, [bookId]);
+          await handleOpenDetails(bookId);
           await loadData();
         }}
+        onToggleTag={async (tagId, isMember) => {
+          const bookId = selectedBookDetails?.book.id;
+          if (!bookId) return;
+          if (isMember) {
+            await LumaApi.removeTagFromBook(bookId, tagId);
+          } else {
+            const tag = tags.find((t) => t.id === tagId);
+            if (tag) await LumaApi.addTagToBook(bookId, tag.name);
+          }
+          await handleOpenDetails(bookId);
+          await loadData();
+        }}
+        onCreateCollection={() => {
+          setIsAddToModalOpen(false);
+          setIsCollectionModalOpen(true);
+        }}
+        onClose={() => setIsAddToModalOpen(false)}
       />
 
       <ImportProgressModal

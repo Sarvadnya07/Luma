@@ -125,7 +125,7 @@ export const mockBooks: Book[] = [
     language: "en",
     isbn: "978-0465050659",
     cover_image_id: null,
-    cover_image_path: "https://images.unsplash.com/photo-1507842229451-9f01079ca4b5?q=80&w=600&auto=format&fit=crop",
+    cover_image_path: "https://images.unsplash.com/photo-1519682337058-a94d519337bc?q=80&w=600&auto=format&fit=crop",
     primary_file_id: "file_design_everyday",
     reading_status: "reading",
     library_state: "active",
@@ -203,7 +203,7 @@ export const mockBooks: Book[] = [
     language: "en",
     isbn: "978-0062316097",
     cover_image_id: null,
-    cover_image_path: "https://images.unsplash.com/photo-1532012164546-f432f2e3edd3?q=80&w=600&auto=format&fit=crop",
+    cover_image_path: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?q=80&w=600&auto=format&fit=crop",
     primary_file_id: "file_sapiens",
     reading_status: "unread",
     library_state: "active",
@@ -242,6 +242,60 @@ export const mockBooks: Book[] = [
       is_deleted: false,
     },
   },
+  {
+    id: "book_clockwork_garden",
+    title: "The Clockwork Garden",
+    subtitle: "A Two-Page Silent Comic",
+    author_ids: [],
+    series_id: null,
+    series_index: null,
+    description:
+      "A two-page wordless comic stored as a real CBZ archive. It exercises the archive reader: page extraction, spread mode, and theme switching over rendered page images.",
+    publisher: "Luma Press",
+    published_date: "2024-03-01",
+    language: "en",
+    isbn: null,
+    cover_image_id: null,
+    cover_image_path: "https://images.unsplash.com/photo-1519681393784-d120267933ba?q=80&w=600&auto=format&fit=crop",
+    primary_file_id: "file_clockwork_garden",
+    reading_status: "unread",
+    library_state: "active",
+    trashed_at: null,
+    sync: {
+      version: 1,
+      created_at: "2024-03-01T09:00:00Z",
+      updated_at: "2024-03-01T09:00:00Z",
+      device_id: "dev_01",
+      is_deleted: false,
+    },
+  },
+  {
+    id: "book_clockwork_garden_deflated",
+    title: "The Clockwork Garden (Deflated)",
+    subtitle: "Compressed Archive Edition",
+    author_ids: [],
+    series_id: null,
+    series_index: null,
+    description:
+      "The same two-page comic stored with deflate-compressed ZIP entries, including a zlib-wrapped page stream and a compressed ComicInfo.xml.",
+    publisher: "Luma Press",
+    published_date: "2024-03-02",
+    language: "en",
+    isbn: null,
+    cover_image_id: null,
+    cover_image_path: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=600&auto=format&fit=crop",
+    primary_file_id: "file_clockwork_garden_deflated",
+    reading_status: "unread",
+    library_state: "active",
+    trashed_at: null,
+    sync: {
+      version: 1,
+      created_at: "2024-03-02T09:00:00Z",
+      updated_at: "2024-03-02T09:00:00Z",
+      device_id: "dev_01",
+      is_deleted: false,
+    },
+  },
 ];
 
 export const BOOK_AUTHORS_MAP: Record<string, string> = {
@@ -254,6 +308,8 @@ export const BOOK_AUTHORS_MAP: Record<string, string> = {
   book_thinking_fast: "Daniel Kahneman",
   book_sapiens: "Yuval Noah Harari",
   book_poetics_of_space: "Gaston Bachelard",
+  book_clockwork_garden: "Iris Vale",
+  book_clockwork_garden_deflated: "Iris Vale",
 };
 
 export const GATSBY_CHAPTER_3_HTML = `
@@ -379,6 +435,12 @@ export const mockCollections: Collection[] = [
   },
 ];
 
+/** Seeded tag membership per book. Persisted user changes override this map. */
+export const mockBookTagIds: Record<string, string[]> = {
+  book_meditations: ["tag_01"],
+  book_arch_stillness: ["tag_01"],
+};
+
 export const mockTags: Tag[] = [
   {
     id: "tag_01",
@@ -432,4 +494,114 @@ export function deleteMockAnnotation(annotationId: string): void {
   if (idx !== -1) {
     mockAnnotations.splice(idx, 1);
   }
+}
+
+/**
+ * Builds a small, valid PDF entirely in memory so the PDF reader can be
+ * exercised end-to-end in browser/mock mode, where no real file bytes exist.
+ * Object offsets are computed byte-accurately and all content is ASCII, so
+ * string length equals byte length.
+ */
+export function buildMockPdfBytes(): Uint8Array {
+  const pages: string[][] = [
+    [
+      "The Design of Everyday Things",
+      "Page 1 of 3",
+      "Good design is actually a lot harder to notice than poor design,",
+      "in part because good designs fit our needs so well that the",
+      "design is invisible.",
+    ],
+    [
+      "Chapter One: The Psychopathology of Everyday Things",
+      "Page 2 of 3",
+      "Two of the most important characteristics of good design are",
+      "discoverability and understanding.",
+      "Discoverability results from appropriate application of five",
+      "fundamental psychological concepts: affordances, signifiers,",
+      "mappings, feedback, and conceptual models.",
+    ],
+    [
+      "Chapter Two: The Psychology of Everyday Actions",
+      "Page 3 of 3",
+      "People often blame themselves for difficulties with technology,",
+      "but the fault usually lies in the design, not the person.",
+    ],
+  ];
+
+  const escape = (s: string) =>
+    s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const fontObjNumber = 3 + pages.length * 2;
+  const kidRefs = pages.map((_, i) => `${3 + i * 2} 0 R`).join(" ");
+
+  const objects: string[] = [];
+  objects.push("<</Type/Catalog/Pages 2 0 R>>");
+  objects.push(`<</Type/Pages/Kids[${kidRefs}]/Count ${pages.length}>>`);
+
+  pages.forEach((lines, i) => {
+    const [title, ...body] = lines;
+    const bodyOps = body
+      .map((line, li) => (li === 0 ? `0 -28 Td (${escape(line)}) Tj` : `0 -20 Td (${escape(line)}) Tj`))
+      .join("\n");
+    const stream =
+      `BT /F1 22 Tf 72 780 Td (${escape(title ?? "")}) Tj ET\n` +
+      `BT /F1 12 Tf 72 730 Td\n${bodyOps}\nET`;
+    objects.push(
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 ${fontObjNumber} 0 R>>>>/Contents ${4 + i * 2} 0 R>>`
+    );
+    objects.push(`<</Length ${stream.length}>>\nstream\n${stream}\nendstream`);
+  });
+
+  objects.push("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>");
+
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const off of offsets) {
+    pdf += `${String(off).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+  return new TextEncoder().encode(pdf);
+}
+
+/**
+ * Builds chapter HTML for a specific mock book so the reader never shows one
+ * book's prose under another book's title.
+ */
+export function buildMockChapterHtml(title: string, author: string, chapterLabel: string): string {
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const safeTitle = esc(title);
+  const safeAuthor = esc(author);
+  const safeLabel = esc(chapterLabel);
+
+  return `
+<div class="chapter-content max-w-xl mx-auto">
+  <div class="text-[10px] font-bold text-[#78716C] tracking-widest text-center uppercase mb-1 font-mono">${safeLabel}</div>
+  <h1 class="text-3xl font-serif font-bold text-center text-[#1C1917] mb-1">${safeTitle}</h1>
+  <p class="text-center text-xs italic text-[#57534E] mb-8 font-serif">by ${safeAuthor}</p>
+
+  <p class="mb-5 leading-relaxed text-[#292524]">
+    <span class="drop-cap">T</span>his edition of ${safeTitle} is presented for local reading and annotation. The text on this page demonstrates how a document is rendered, how prose reflows when the typography changes, and how selections made here become anchored annotations that survive later layout shifts.
+  </p>
+
+  <p class="mb-5 leading-relaxed text-[#292524]">
+    A reader is not a passive container. Every page asks for attention, and attention is rewarded when the interface recedes: the measure stays comfortable, the line height gives the eye room to travel, and the margins hold silence around the words. When those conditions are met, the text itself becomes the only surface that matters.
+  </p>
+
+  <p class="mb-5 leading-relaxed text-[#292524]">
+    Consider how a passage behaves when the font grows larger or the window narrows. The paragraph breaks differently, yet the sentence remains findable because its identity is stored with context on either side rather than with a fixed position on a page. That is the whole promise of resilient anchoring in practice.
+  </p>
+
+  <p class="mb-5 leading-relaxed text-[#292524]">
+    Read slowly where the argument turns. Mark what you want to return to, leave a note beside it, and let the library keep both the quotation and the reason you kept it. <span class="reader-highlight">A well-kept annotation is a conversation with your earlier self, resumed exactly where it paused.</span>
+  </p>
+</div>
+`;
 }

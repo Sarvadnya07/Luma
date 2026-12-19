@@ -1,0 +1,49 @@
+capability_id,domain,implementation_status,practical_result,evidence_summary
+LIB-001,Library,COMPLETE,PASS,Real Tauri dev launch loaded 2 books from SQLite via list_books IPC
+LIB-002,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-003,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-004,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-005,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-006,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-007,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-008,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+LIB-009,Library,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+IMP-001,Import,COMPLETE,BLOCKED,Interactive file picker UI blocked in isolated WindowStation
+IMP-002,Import,COMPLETE,BLOCKED,Interactive directory picker UI blocked in isolated WindowStation
+IMP-003,Import,COMPLETE,BLOCKED,Interactive drag-and-drop UI blocked in isolated WindowStation
+IMP-004,Import,COMPLETE,BLOCKED,Interactive duplicate modal UI blocked in isolated WindowStation
+IMP-005,Import,PARTIAL,PARTIAL,get_book_cover_data_url ran once per book; PDF cover extraction returned No cover found
+FMT-001,Document Formats,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+FMT-002,Document Formats,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+FMT-003,Document Formats,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+FMT-004,Document Formats,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+FMT-005,Document Formats,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+FMT-006,Document Formats,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+FMT-007,Document Formats,CONFIG_ONLY,NOT_TESTED,RAR/CBR intentionally unsupported
+READ-001,Reader,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+READ-002,Reader,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+READ-003,Reader,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+READ-004,Reader,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+READ-005,Reader,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+READ-006,Reader,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+SRCH-001,Search,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+SRCH-002,Search,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+ANN-001,Annotations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+ANN-002,Annotations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+ANN-003,Annotations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+ANN-004,Annotations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+KNOW-001,Knowledge & Study,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+KNOW-002,Knowledge & Study,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+KNOW-003,Knowledge & Study,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+KNOW-004,Analytics,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+OPS-001,App Operations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+OPS-002,App Operations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+OPS-003,App Operations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+OPS-004,App Operations,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation
+AI-001,AI,STUB,NOT_TESTED,No AI runtime or UI
+SYNC-001,Sync,CONFIG_ONLY,NOT_TESTED,No sync transport
+INT-001,Integrations,PLANNED,NOT_TESTED,Unavailable
+INT-002,Integrations,PLANNED,NOT_TESTED,Unavailable
+INT-003,Integrations,PLANNED,NOT_TESTED,Unavailable
+UPD-001,Updater,PLANNED,NOT_TESTED,Unavailable
+A11Y-001,Accessibility,COMPLETE,BLOCKED,Interactive WebView2 UI automation blocked in isolated WindowStation

@@ -38,19 +38,26 @@ export const EpubReaderView: React.FC = () => {
   const scrollToLocator = useCallback((loc: string) => {
     if (!containerRef.current || !loc) return;
 
-    // 1. Direct attribute selectors (annotation id, heading id, data-node-id)
-    let targetEl: Element | null =
-      containerRef.current.querySelector(`[data-annotation-id="${loc}"]`) ||
-      containerRef.current.querySelector(`#${loc}`) ||
-      containerRef.current.querySelector(`[data-node-id="${loc}"]`);
+    const container = containerRef.current;
+    // Locators such as epubcfi(...) are not valid CSS selectors, so every query
+    // goes through this guard instead of throwing.
+    const safeQuery = (selector: string): Element | null => {
+      try {
+        return container.querySelector(selector);
+      } catch {
+        return null;
+      }
+    };
+
+    // 1. Direct attribute selectors (annotation id, heading id, data-node-id).
+    let targetEl =
+      safeQuery(`[data-annotation-id="${loc}"]`) ||
+      safeQuery(`[data-node-id="${loc}"]`) ||
+      (/^[A-Za-z][\w:.-]*$/.test(loc) ? safeQuery(`#${loc}`) : null);
 
     // 2. Hash selector
     if (!targetEl && loc.startsWith("#")) {
-      try {
-        targetEl = containerRef.current.querySelector(loc);
-      } catch {
-        // invalid selector fallback
-      }
+      targetEl = safeQuery(loc);
     }
 
     // 3. Search locator / character offset resolution (EPUB CFI, TXT/MD/HTML offset)

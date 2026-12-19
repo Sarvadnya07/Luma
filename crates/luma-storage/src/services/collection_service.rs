@@ -46,6 +46,22 @@ impl CollectionService {
             .map_err(|e| LumaError::StorageError(e.to_string()))
     }
 
+    pub fn remove_book_from_collection(
+        &self,
+        collection_id: &CollectionId,
+        book_id: &BookId,
+    ) -> Result<()> {
+        CollectionRepository::new(self.db.clone())
+            .remove_book_from_collection(collection_id, book_id)
+            .map_err(|e| LumaError::StorageError(e.to_string()))
+    }
+
+    pub fn delete_collection(&self, collection_id: &CollectionId) -> Result<()> {
+        CollectionRepository::new(self.db.clone())
+            .delete(collection_id)
+            .map_err(|e| LumaError::StorageError(e.to_string()))
+    }
+
     pub fn list_tags(&self) -> Result<Vec<Tag>> {
         TagRepository::new(self.db.clone())
             .list_all()

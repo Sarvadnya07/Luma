@@ -10,7 +10,7 @@ target/
 target-bridge-validation/
 **/*.rs.bk
 *.bk
-Cargo.lock
+# Cargo.lock is committed for reproducible builds
 
 # ------------------------------------------------------------------------------
 # Node.js, pnpm & Monorepo Packages

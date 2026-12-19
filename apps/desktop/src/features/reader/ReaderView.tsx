@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from "react";
+import React, { useEffect } from "react";
 import {
   ArrowLeft,
   ListTree,
@@ -17,19 +17,22 @@ import { ReaderSidebar } from "./ReaderSidebar";
 import { TypographySettingsDrawer } from "./TypographySettingsDrawer";
 import { ErrorBoundary } from "../../app/ErrorBoundary";
 import { perfTelemetry } from "../../lib/perfTelemetry";
+import { EInkReaderView } from "./EInkReaderView";
 
-const EpubReaderView = lazy(() =>
-  import("./EpubReaderView").then((m) => ({ default: m.EpubReaderView }))
-);
-const PdfReaderView = lazy(() =>
-  import("./PdfReaderView").then((m) => ({ default: m.PdfReaderView }))
-);
-const EInkReaderView = lazy(() =>
-  import("./EInkReaderView").then((m) => ({ default: m.EInkReaderView }))
-);
-const CbzReaderView = lazy(() =>
-  import("./CbzReaderView").then((m) => ({ default: m.CbzReaderView }))
-);
+type EngineComponent = React.ComponentType;
+
+// Engines are split into their own chunks but resolved into state, never through
+// React.lazy/Suspense: the appearance panel can switch themes at any moment, and
+// a theme switch must never wait on a chunk or render a Suspense fallback.
+const loadEngine = (format: string | undefined): Promise<EngineComponent> => {
+  if (format === "pdf") {
+    return import("./PdfReaderView").then((m) => m.PdfReaderView);
+  }
+  if (format === "cbz" || format === "cbr") {
+    return import("./CbzReaderView").then((m) => m.CbzReaderView);
+  }
+  return import("./EpubReaderView").then((m) => m.EpubReaderView);
+};
 
 export interface ReaderViewProps {
   book: Book;
@@ -67,6 +70,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const isDarkMode = propsDarkMode !== undefined ? propsDarkMode : settings.theme === "dark";
 
   const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [EngineView, setEngineView] = React.useState<EngineComponent | null>(null);
+  const documentFormat = documentData?.file.format;
+
+  useEffect(() => {
+    if (!documentFormat) {
+      setEngineView(null);
+      return;
+    }
+    let active = true;
+    setEngineView(null);
+    loadEngine(documentFormat).then((component) => {
+      if (active) setEngineView(() => component);
+    });
+    return () => {
+      active = false;
+    };
+  }, [documentFormat]);
 
   const isCurrentBookmarked =
     readingProgress && bookmarks.some((b) => b.locator === readingProgress.current_locator);
@@ -294,42 +314,55 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         {/* Document Engine Viewport */}
         <main className="flex-1 h-full overflow-hidden flex flex-col relative bg-[#FAF7F2] dark:bg-[#141312]">
           <ErrorBoundary fallbackTitle="Document failed to render" onReset={closeReader}>
-            <Suspense
-              fallback={
-                <div className="flex-1 flex items-center justify-center text-xs text-[#78716C] dark:text-[#A8A29E]">
-                  Loading document viewport...
+            {!documentData ? (
+              loading ? (
+                <div className="flex-1 flex items-center justify-center text-xs text-[#78716C] dark:text-[#A8A29E]" role="status" aria-live="polite">
+                  Opening document...
                 </div>
-              }
-            >
-              {!documentData ? (
-                loading ? (
-                  <div className="flex-1 flex items-center justify-center text-xs text-[#78716C] dark:text-[#A8A29E]" role="status" aria-live="polite">
-                    Opening document...
-                  </div>
-                ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
-                    <p className="text-sm font-medium text-[#1C1917] dark:text-[#F5F1EA]">
-                      {statusMessage || "Unable to open this document."}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={closeReader}
-                      className="px-4 py-2 rounded-lg bg-[#18181B] text-white dark:bg-[#F2C14E] dark:text-[#141312] text-xs font-semibold"
-                    >
-                      Return to Library
-                    </button>
-                  </div>
-                )
-              ) : settings.theme === "eink" ? (
-                <EInkReaderView />
-              ) : isPdf ? (
-                <PdfReaderView />
-              ) : isCbz ? (
-                <CbzReaderView />
               ) : (
-                <EpubReaderView />
-              )}
-            </Suspense>
+                <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
+                  <p className="text-sm font-medium text-[#1C1917] dark:text-[#F5F1EA]">
+                    {statusMessage || "Unable to open this document."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={closeReader}
+                    className="px-4 py-2 rounded-lg bg-[#18181B] text-white dark:bg-[#F2C14E] dark:text-[#141312] text-xs font-semibold"
+                  >
+                    Return to Library
+                  </button>
+                </div>
+              )
+            ) : (
+              // The format engine stays mounted underneath while E-Ink is shown.
+              // Theme switches therefore never remount or reload an engine:
+              // E-Ink is eager and overlaid, and revealing the engine again is a
+              // pure visibility change. No Suspense boundary exists in this tree.
+              <div className="relative flex-1 min-h-0">
+                <div
+                  className="h-full flex flex-col"
+                  data-reader-engine={isPdf ? "pdf" : isCbz ? "cbz" : "epub"}
+                >
+                  {EngineView ? (
+                    <EngineView />
+                  ) : (
+                    <div
+                      className="flex-1 flex items-center justify-center text-xs text-[#78716C] dark:text-[#A8A29E]"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      Opening document...
+                    </div>
+                  )}
+                </div>
+
+                {settings.theme === "eink" && (
+                  <div className="absolute inset-0 z-20 bg-[#FFFFFF]" data-reader-engine="eink">
+                    <EInkReaderView />
+                  </div>
+                )}
+              </div>
+            )}
           </ErrorBoundary>
         </main>
       </div>

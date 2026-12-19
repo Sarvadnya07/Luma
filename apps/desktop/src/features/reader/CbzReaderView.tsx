@@ -15,6 +15,14 @@ import {
 import { useReaderStore } from "../../state/readerContext";
 import { LumaApi } from "../../lib/tauri";
 
+function imageMimeType(bytes: Uint8Array): string {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return "image/png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
+  if (bytes[0] === 0x47 && bytes[1] === 0x49) return "image/gif";
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57) return "image/webp";
+  return "image/jpeg";
+}
+
 export const CbzReaderView: React.FC = () => {
   const currentBook = useReaderStore((s) => s.currentBook);
   const documentData = useReaderStore((s) => s.documentData);
@@ -59,7 +67,11 @@ export const CbzReaderView: React.FC = () => {
       try {
         const bytes = await LumaApi.readDocumentResource(currentBook.id, `page=${pageNum}`);
         if (!bytes || bytes.length === 0) return null;
-        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "image/jpeg" });
+        // Use the page bytes themselves: they can be a view into a larger
+        // archive buffer, so passing bytes.buffer would hand the decoder the
+        // whole archive instead of the image.
+        const pageBytes = bytes.slice();
+        const blob = new Blob([pageBytes.buffer], { type: imageMimeType(pageBytes) });
         const url = URL.createObjectURL(blob);
         activeUrlsRef.current.add(url);
         return url;
